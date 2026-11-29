@@ -217,3 +217,137 @@ test('static visibility, #infrastructure in L1/L2, picker duplication, and dynam
   assert.ok(found.includes('warning:verbose_label@model.views.busySeq.edges.0'));
   assert.ok(found.includes('warning:high_total_dynamic_steps@model.views'));
 });
+
+test('configurable limits, effective limits metadata, and per-code rule overrides (#28)', () => {
+  const buildSequenceViews = (count, stepsPerView) => {
+    const views = {
+      context: {
+        id: 'context', _type: 'element', title: 'L1 — Workflow context',
+        nodes: [{ id: 'api' }, { id: 'worker' }],
+        edges: [{ id: 'e1', source: 'api', target: 'worker' }],
+      },
+    };
+    for (let v = 0; v < count; v++) {
+      views[`seq${v}`] = {
+        id: `seq${v}`,
+        _type: 'dynamic',
+        title: `Workflow / Use case ${v}`,
+        nodes: [{ id: 'api' }, { id: 'worker' }],
+        edges: Array.from({ length: stepsPerView }, (_, s) => ({
+          id: `s${v}_${s}`,
+          source: s % 2 === 0 ? 'api' : 'worker',
+          target: s % 2 === 0 ? 'worker' : 'api',
+          label: 'Process order step',
+        })),
+      };
+    }
+    return views;
+  };
+
+  const model = {
+    projectId: 'workflow',
+    specification: {
+      elements: {
+        app: { notation: 'Application' },
+        worker: { notation: 'Worker' },
+      },
+    },
+    elements: {
+      api: { id: 'api', kind: 'app', title: 'Order API', technology: 'TypeScript', description: { txt: 'Receives orders.' } },
+      worker: { id: 'worker', kind: 'worker', title: 'Order worker', technology: 'TypeScript', description: { txt: 'Processes workflows.' } },
+    },
+    relations: {
+      r1: { source: { model: 'api' }, target: { model: 'worker' }, title: 'Dispatches work' },
+    },
+    views: buildSequenceViews(16, 10), // 160 total dynamic steps (> 150 default), 10 per view (<= 15)
+  };
+
+  // Defaults stay unchanged when nothing is configured
+  const defaults = check(model);
+  assert.equal(defaults.valid, true);
+  assert.deepEqual(defaults.limits, {
+    viewWarning: 12,
+    maxDynamicSteps: 15,
+    maxLabelWords: 10,
+    maxProjectDynamicSteps: 150,
+  });
+  assert.equal(defaults.configFile, null);
+  assert.deepEqual(defaults.ruleOverrides, []);
+  assert.equal(defaults.warnings, 1);
+  assert.equal(defaults.infos, 0);
+  assert.equal(defaults.suppressed, 0);
+  assert.deepEqual(codes(defaults), ['warning:high_total_dynamic_steps@model.views']);
+
+  // Raising maxProjectDynamicSteps clears the warning and reports effective limits
+  const raised = check(model, { maxProjectDynamicSteps: 200 });
+  assert.equal(raised.valid, true);
+  assert.equal(raised.warnings, 0);
+  assert.equal(raised.limits.maxProjectDynamicSteps, 200);
+  assert.deepEqual(raised.findings, []);
+
+  // Downgrading to info keeps finding visible with overrideReason while keeping warnings == 0
+  const infoReason = 'Order engine documents 16 stakeholder use cases by design';
+  const asInfo = check(model, {
+    rules: { high_total_dynamic_steps: { severity: 'info', reason: infoReason } },
+  });
+  assert.equal(asInfo.valid, true);
+  assert.equal(asInfo.warnings, 0);
+  assert.equal(asInfo.infos, 1);
+  assert.equal(asInfo.suppressed, 0);
+  assert.equal(asInfo.findings.length, 1);
+  assert.equal(asInfo.findings[0].severity, 'info');
+  assert.equal(asInfo.findings[0].code, 'high_total_dynamic_steps');
+  assert.equal(asInfo.findings[0].overrideReason, infoReason);
+  assert.deepEqual(asInfo.ruleOverrides, [
+    { code: 'high_total_dynamic_steps', severity: 'info', reason: infoReason, affectedCount: 1 },
+  ]);
+
+  // Turning rule off suppresses the finding and echoes the suppression reason and count
+  const offReason = 'Project tracks per-view complexity only';
+  const asOff = check(model, {
+    rules: {
+      high_total_dynamic_steps: { severity: 'off', reason: offReason },
+      noop_predicate: { severity: 'off', reason: 'Suppressed extra finding test' },
+    },
+    extraFindings: [{
+      severity: 'warning',
+      code: 'noop_predicate',
+      location: 'architecture/model.c4:10:5',
+      view: 'context',
+      message: 'No-op predicate',
+    }],
+  });
+  assert.equal(asOff.valid, true);
+  assert.equal(asOff.warnings, 0);
+  assert.equal(asOff.infos, 0);
+  assert.equal(asOff.suppressed, 2);
+  assert.deepEqual(asOff.findings, []);
+  assert.deepEqual(asOff.ruleOverrides, [
+    { code: 'high_total_dynamic_steps', severity: 'off', reason: offReason, affectedCount: 1 },
+    { code: 'noop_predicate', severity: 'off', reason: 'Suppressed extra finding test', affectedCount: 1 },
+  ]);
+
+  // viewWarning threshold is reflected in large_view finding message
+  const large = check({
+    ...model,
+    views: {
+      context: {
+        id: 'context', _type: 'element', title: 'L1 — Workflow context',
+        nodes: [{ id: 'api' }, { id: 'worker' }],
+        edges: [],
+      },
+    },
+  }, { viewWarning: 1 });
+  assert.equal(large.warnings, 1);
+  assert.equal(large.findings[0].code, 'large_view');
+  assert.match(large.findings[0].message, /2 nodes \(threshold 1\)/);
+
+  // Guardrails: cannot override errors, unknown codes, empty reasons, or non-positive limits
+  assert.throws(() => check(model, {
+    rules: { dangling_relation: { severity: 'off', reason: 'Attempt to suppress error' } },
+  }), /not a configurable advisory code/);
+  assert.throws(() => check(model, {
+    rules: { high_total_dynamic_steps: { severity: 'off', reason: '   ' } },
+  }), /non-empty reason/);
+  assert.throws(() => check(model, { maxProjectDynamicSteps: 0 }), /positive integer/);
+});

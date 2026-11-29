@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "C4Spec project configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "validate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "viewWarning": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxDynamicSteps": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxLabelWords": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxProjectDynamicSteps": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "missing_notation": { "$ref": "#/$defs/ruleOverride" },
+            "missing_name": { "$ref": "#/$defs/ruleOverride" },
+            "missing_responsibility": { "$ref": "#/$defs/ruleOverride" },
+            "missing_technology": { "$ref": "#/$defs/ruleOverride" },
+            "implementation_detail": { "$ref": "#/$defs/ruleOverride" },
+            "unlabeled_relationship": { "$ref": "#/$defs/ruleOverride" },
+            "verbose_label": { "$ref": "#/$defs/ruleOverride" },
+            "unlabeled_deployment_relationship": { "$ref": "#/$defs/ruleOverride" },
+            "large_view": { "$ref": "#/$defs/ruleOverride" },
+            "duplicate_picker_prefix": { "$ref": "#/$defs/ruleOverride" },
+            "infrastructure_in_structural_view": { "$ref": "#/$defs/ruleOverride" },
+            "complex_dynamic_view": { "$ref": "#/$defs/ruleOverride" },
+            "excessive_self_loops": { "$ref": "#/$defs/ruleOverride" },
+            "high_total_dynamic_steps": { "$ref": "#/$defs/ruleOverride" },
+            "l1_l2_continuity": { "$ref": "#/$defs/ruleOverride" },
+            "non_structural_only_element": { "$ref": "#/$defs/ruleOverride" },
+            "unreferenced_element": { "$ref": "#/$defs/ruleOverride" },
+            "noop_predicate": { "$ref": "#/$defs/ruleOverride" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ruleOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "severity",
+        "reason"
+      ],
+      "properties": {
+        "severity": {
+          "enum": [
+            "warning",
+            "info",
+            "off"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    }
+  }
+}
