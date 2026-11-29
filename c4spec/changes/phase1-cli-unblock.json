@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "id": "phase1-cli-unblock",
+  "intent": "Consolidate C4Spec validation on the TypeScript CLI, ignore empty synthetic default LikeC4 projects, resolve deployment-only relationships in diff/review, and support OpenCode plus legacy v1 skills-lock.json files. Zero C4 model delta: all changes stay inside c4spec.cli without altering container or system boundaries.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "alternatives": [
+    {
+      "id": "ts-canonical-cli",
+      "title": "TypeScript CLI as canonical validator with stdlib-safe legacy Python shim",
+      "tradeoff": "Eliminates dual-engine rule drift and removes Python/jsonschema prerequisites for basic-profile users; legacy check.py remains frozen for backward compatibility."
+    },
+    {
+      "id": "dual-ts-python-engines",
+      "title": "Maintain parallel TypeScript and Python rule engines",
+      "tradeoff": "Preserves offline Python rule parity but doubles implementation and test effort on every validation rule and risks behavioral drift."
+    },
+    {
+      "id": "python-delegation-wrapper",
+      "title": "Delegate CLI validation from Node to Python check.py",
+      "tradeoff": "Avoids two engines but forces every CLI consumer to maintain a Python runtime and jsonschema installation."
+    }
+  ],
+  "decision": "ts-canonical-cli",
+  "rationale": "Basic-profile consumers already run Node.js for LikeC4; making @slowickip/c4spec the sole canonical validator gives one zero-Python command while letting legacy check.py handle --help and --model-json on stdlib Python.",
+  "constraints": [
+    {
+      "id": "ignore-only-empty-default-project",
+      "statement": "Without an explicit --project selector, project selection MUST ignore a synthetic default export only when its logical and deployment elements, relations, and views are all empty; non-empty default, multiple real projects, and conflicting duplicates MUST be rejected.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/model.test.js",
+        "tests/test_diff.py"
+      ]
+    },
+    {
+      "id": "resolve-deployment-only-relations",
+      "statement": "Semantic view comparison MUST resolve deployment-view edges against both logical relations and deployments.relations while distinguishing scopes and rejecting absent or conflicting relation IDs.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/model.test.js",
+        "test/cli.test.js",
+        "tests/test_diff.py"
+      ]
+    },
+    {
+      "id": "read-only-v1-lock-inspection",
+      "statement": "c4spec doctor and --dry-run commands MUST leave skills-lock.json and installed skill trees byte-for-byte unchanged and MUST NOT equate legacy version 1 lock hashes to version 2 hashes.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js"
+      ]
+    },
+    {
+      "id": "stdlib-only-legacy-check-help",
+      "statement": "Legacy check.py --help and model-only --model-json invocations MUST run on stdlib Python without jsonschema, exiting 2 only when schema validation requires absent jsonschema.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "tests/test_check.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/model.ts",
+      "state": "declared",
+      "note": "TypeScript project selection and logical + deployment relationship comparison implementation."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/commands.ts",
+      "state": "declared",
+      "note": "Agent folder mapping adding OpenCode on shared .agents/skills."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/skills.ts",
+      "state": "declared",
+      "note": "Read-only skills-lock.json v1/v2/missing/malformed classification without equating v1 and v2 hashes."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/scripts/check.py",
+      "state": "declared",
+      "note": "Lazy jsonschema import keeping --help and model-only checks stdlib-only."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/model.test.js",
+      "state": "declared",
+      "note": "Unit tests for empty-default selection and deployment-only/mixed/conflicting/dangling view relations. Run via npm test."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/cli.test.js",
+      "state": "declared",
+      "note": "End-to-end CLI tests for deployment-only diff/review, OpenCode installs, and v1/v2/missing/malformed lock immutability. Run via npm test."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "tests/test_diff.py",
+      "state": "declared",
+      "note": "Python selector and deployment-only relation parity tests. Run via python3 -m unittest."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "tests/test_check.py",
+      "state": "declared",
+      "note": "Python -S check.py --help, --model-json, and missing-jsonschema exit-2 tests. Run via python3 -m unittest."
+    }
+  ]
+}
