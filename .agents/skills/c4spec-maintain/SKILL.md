@@ -13,49 +13,27 @@ C4 governance and relevant LikeC4 references. Follow the project's instructions,
 model layout and compiler pin. Its existing development workflow owns
 proposals, requirements and implementation.
 
-## Choose the mode: incremental update vs. whole-system modeling
+## Inspect the model and evidence
 
-### Mode A — Review or update existing diagrams (default)
-
-- Identify the view's audience, question and system boundary. Inspect its
-  selectors and the underlying elements and relationships they project.
-- Use context and container views by default. Add a component, dynamic or
-  deployment view only when it answers a concrete question at that scope.
-- Check relevant code, contracts, configuration and available runtime evidence
-  at the revision being documented (including implemented changes on the
+- For routine review or incremental updates (default), identify the view's
+  audience, question and system boundary, inspect its selectors and underlying
+  graph, and compare with code, contracts, config and available runtime
+  evidence at the documented revision (including implemented changes on the
   current branch). Treat plans, old comments and ambiguous source as leads.
 - For a review-only request, report findings and affected views/IDs without
   editing. If the model already tells the right story, report that no edit is
   needed.
-
-### Mode B — Document a system for the first time (whole repository)
-
-When asked to model a repository or system from scratch, do **not** silently
-apply the minimal incremental default:
-
-1. **Agree scope, audience and depth upfront.** Clarify the system boundary,
-   intended readers and whether the user wants a high-level overview or full
-   coverage. Work alongside existing requirements by linking views to owning
-   specs without forcing a migration or one diagram per assertion.
-2. **Build an evidence inventory first.** Inspect code, IaC/manifests and
-   config to list: deployables, entry points (ingress hosts/paths, scheduled
-   jobs, CLIs, webhook/chat handlers), background loops (startup migrations,
-   retention/cleanup, key rotation), init containers/sidecars/persistent state,
-   external integrations, and workload identities/RBAC.
-3. **Apply the coverage rule (report in chat, do not commit).** Account for
-   every inventory item as **modeled**, **deliberately omitted (with reason)**,
-   or **delegated to its owning repository**. Report this coverage table to the
-   user; never commit it as a hand-maintained file.
-4. **Author views from context inward.** Start with L1 context, zoom into L2
-   containers (accounting across container views for every external person and
-   system introduced in L1), then add L3 component, deployment, lifecycle
-   (`#behavior`) and dynamic sequence views for each primary use case or
-   operator procedure—including meaningful `alt`/`opt`/failure/approval
-   branches. When replacing existing diagrams, confirm supported relationships
-   survive and explain discrepancies.
+- **Documenting a repository or system for the first time?** Load
+  [references/initial-modeling.md](references/initial-modeling.md) before
+  authoring views so you agree depth upfront, build an evidence inventory,
+  report an ephemeral coverage table in chat and cover main use cases,
+  background work and entry points instead of applying minimal incremental
+  defaults.
 
 ## Author clean, navigable models
 
+- Use context and container views by default for incremental updates; add
+  component, dynamic or deployment views when they answer a concrete question.
 - Edit existing view selectors when the underlying graph is accurate; update
   the canonical graph when architecture facts changed. Preserve stable element
   and view IDs where identity survives (including when moving views into

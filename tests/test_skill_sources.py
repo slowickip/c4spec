@@ -110,11 +110,14 @@ class SkillSourceTests(unittest.TestCase):
     def test_governance_and_maintain_cover_inventory_discipline_and_boundaries(self):
         governance = (SKILLS / "c4spec/references/c4-governance.md").read_text(encoding="utf-8")
         maintain = (SKILLS / "c4spec-maintain/SKILL.md").read_text(encoding="utf-8")
+        initial_modeling = (SKILLS / "c4spec-maintain/references/initial-modeling.md").read_text(encoding="utf-8")
         consumer = (ROOT / "docs/consumer-guide.md").read_text(encoding="utf-8")
         for needle in ("#behavior", "#infrastructure", "No parallel prose", "traceability matrices", "notation key"):
             self.assertIn(needle, governance)
-        for needle in ("Mode B", "evidence inventory", "coverage rule", "never commit it", "one owner per fact"):
-            self.assertIn(needle, maintain)
+        self.assertIn("references/initial-modeling.md", maintain)
+        self.assertIn("one owner per fact", maintain)
+        for needle in ("evidence inventory", "coverage rule", "Never\ncommit it"):
+            self.assertIn(needle, initial_modeling)
         self.assertIn("Model ownership across repository boundaries", consumer)
         self.assertIn("reservation-app/architecture/model.c4", consumer)
         self.assertIn("library-deploy/architecture/model.c4", consumer)

@@ -17,7 +17,13 @@
       "element": "codingAgent",
       "path": ".agents/skills/c4spec-maintain/SKILL.md",
       "state": "declared",
-      "note": "Added two-mode workflow (incremental maintenance vs first-time whole-system modeling with evidence inventory, ephemeral coverage report, and navigation review)."
+      "note": "Kept incremental workflow lean and added reference to initial-modeling.md plus navigation/notation/anti-drift rules."
+    },
+    {
+      "element": "codingAgent",
+      "path": ".agents/skills/c4spec-maintain/references/initial-modeling.md",
+      "state": "declared",
+      "note": "Progressive-disclosure reference for first-time whole-system modeling with evidence inventory and ephemeral coverage rule."
     },
     {
       "element": "c4spec",
