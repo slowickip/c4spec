@@ -10,18 +10,44 @@ Follow the [CLI installation instructions](../README.md#install-and-try-the-cli)
 In a project with an existing model, run `c4spec doctor` to check model
 discovery and `c4spec validate` to compile it.
 
-Use `c4spec init --agent codex claude-code --dry-run` to preview the starter
-model and the default `basic` profile. Omit `--dry-run` to install the shared
-modeling and diagram maintenance skills. Choose `--profile extended` to
-include the model-first workflow skills. Run the extended command later with
-the same agents to add missing skills while preserving existing files.
-Both profiles preserve an existing LikeC4 model. Run `c4spec init` without
-`--agent` to set up only the model.
+Use `c4spec init --agent codex opencode claude-code --dry-run` to preview the
+starter model and the default `basic` profile (pass whichever agents you use:
+`codex`, `opencode`, and/or `claude-code`). Omit `--dry-run` to install the
+shared modeling and diagram maintenance skills. Both `codex` and `opencode`
+share the `.agents/skills` discovery path, so combining them installs and
+inventories each skill once. Choose `--profile extended` to include the
+model-first workflow skills. Run the extended command later with the same
+agents to add missing skills while preserving existing files. Both profiles
+preserve an existing LikeC4 model. Run `c4spec init` without `--agent` to set
+up only the model.
 
 Use `--repo /path/to/project` to run from another directory. By default the CLI
 recognizes `architecture/`, `docs/architecture/`, a root-level model, or a
 single directory containing LikeC4 sources. Pass `--model-dir` for a custom or
-ambiguous layout and `--project` to select a project in a multi-project export.
+ambiguous layout and `--project <project-id>` (the LikeC4 project ID, distinct
+from the directory name) when a repository contains multiple real LikeC4
+projects. When an unfiltered export contains one configured named project plus
+an empty synthetic `default` stub, C4Spec ignores the empty stub automatically.
+
+For the basic profile (`c4spec` + `c4spec-maintain`), the canonical validation
+command is:
+
+```bash
+c4spec validate
+# or without installing globally (pin a specific version in CI):
+npx --yes @slowickip/c4spec@latest validate
+```
+
+It compiles with the CLI's bundled LikeC4 compiler, runs C4Spec's advisory
+checks, and requires Node.js `^22.23.3 || ^24.0.0 || ^26.0.0` with no Python
+dependency. Exit codes are `0` (valid; advisories may still be reported as
+warnings), `1` (compiler or record validation failure), and `2` (invalid CLI
+arguments, missing model, or tooling error). Skills-only installs that run
+`likec4 validate` directly perform compilation only and skip C4Spec's advisory
+checks. The legacy Python helper (`scripts/check.py`) is deprecated for new
+rules and kept only for backward compatibility; its `--help` and `--model-json`
+paths run on stdlib Python without `jsonschema`, while `--change` /
+`--constraints-file` require `jsonschema` (exiting `2` if absent).
 
 The shared skill bundles C4Spec-maintained DSL/CLI instructions in
 `references/likec4/README.md`; install no separate upstream DSL skill. The

@@ -19,23 +19,54 @@ REL_IDENTITY_KEYS = ("source", "target", "kind", "direction", "isBidirectional")
 SOURCE_BOUND_FORMAT = "c4spec-source-bound-review-v1"
 
 
+def _is_model_records(value):
+    return isinstance(value, dict) and all(isinstance(item, dict) for item in value.values())
+
+
+def _is_empty_synthetic_default(entry):
+    if entry.get("projectId") != "default":
+        return False
+    deployments = entry.get("deployments") or {}
+    return (
+        not entry["elements"]
+        and not entry["relations"]
+        and not entry["views"]
+        and not (deployments.get("elements") or {})
+        and not (deployments.get("relations") or {})
+    )
+
+
 def select_project(data, project_id=None):
-    """Normalize 1.59/1.60 LikeC4 export shapes without silently dropping data.
+    """Normalize LikeC4 JSON export shapes without silently dropping data.
 
     Shared by the diff and structural checker. Identical repeated records for
-    one project are accepted; conflicting duplicates are never silently picked.
+    one project are accepted; a demonstrably empty synthetic `default` stub is
+    ignored when one real project is present and no explicit selector is given;
+    conflicting duplicates are never silently picked.
     """
     entries = data if isinstance(data, list) else [data]
     if not entries:
         raise ValueError("LikeC4 export contains no projects")
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("projectId"), str) or not all(
-                isinstance(entry.get(k), dict) for k in ("elements", "relations", "views")):
+                _is_model_records(entry.get(k)) for k in ("elements", "relations", "views")):
             raise ValueError("Expected computed LikeC4 project(s) with projectId, elements, relations and views")
+        deployments = entry.get("deployments")
+        if deployments is not None:
+            if not isinstance(deployments, dict) or any(
+                    deployments.get(k) is not None and not _is_model_records(deployments.get(k))
+                    for k in ("elements", "relations")):
+                raise ValueError("Expected computed LikeC4 deployments to map elements and relations")
     if project_id is not None:
         entries = [entry for entry in entries if entry["projectId"] == project_id]
         if not entries:
             raise ValueError("Requested LikeC4 project was not found: " + project_id)
+    else:
+        projects = {entry["projectId"] for entry in entries}
+        if len(projects) > 1 and "default" in projects:
+            defaults = [entry for entry in entries if entry["projectId"] == "default"]
+            if all(_is_empty_synthetic_default(entry) for entry in defaults):
+                entries = [entry for entry in entries if entry["projectId"] != "default"]
     projects = {entry["projectId"] for entry in entries}
     if len(projects) != 1:
         raise ValueError("Export contains multiple project IDs; specify --project explicitly")
@@ -83,13 +114,14 @@ def element_changes(base, head, keys, summary_keys=None):
 
 
 
-def view_semantics(view, relation_lookup):
+def view_semantics(view, relation_lookup, deployment_relation_lookup=None):
     """Keep view membership and flow semantics, but discard layout geometry.
 
     Adapted from the early C4Spec consumer prototype. Uses released LikeC4
     export fields.
     Source view selectors may still be omitted by LikeC4; compare raw .c4 too.
     """
+    deployment_relations = deployment_relation_lookup or {}
     out = selected(view, tuple(k for k in VIEW_KEYS if k not in ("nodes", "edges", "flow")))
     nodes = view.get("nodes", [])
     edges = view.get("edges", [])
@@ -120,9 +152,21 @@ def view_semantics(view, relation_lookup):
             raise ValueError("Computed LikeC4 view edge relations must be a list")
         normalized["relations"] = []
         for rid in refs:
-            if rid not in relation_lookup:
+            in_model = rid in relation_lookup
+            in_deployment = rid in deployment_relations
+            if in_model and in_deployment:
+                raise ValueError(
+                    "Computed LikeC4 view references conflicting relation ID in both model and deployment relations: "
+                    + str(rid)
+                )
+            if in_model:
+                normalized["relations"].append(canon({"scope": "model", **selected(relation_lookup[rid], REL_KEYS)}))
+            elif in_deployment:
+                normalized["relations"].append(
+                    canon({"scope": "deployment", **selected(deployment_relations[rid], REL_KEYS)})
+                )
+            else:
                 raise ValueError("Computed LikeC4 view references missing model relation: " + str(rid))
-            normalized["relations"].append(canon(selected(relation_lookup[rid], REL_KEYS)))
         normalized["relations"].sort()
         edge_lookup[eid] = normalized
         normalized_edges.append(normalized)
@@ -198,15 +242,23 @@ def relationship_changes(base, head):
     }
 
 
+def _deployment_relations(project):
+    deployments = project.get("deployments") or {}
+    return deployments.get("relations") or {}
+
+
 def semantic_snapshot(project):
     """Architecture-relevant data only, stable across layout-only changes."""
+    dep_relations = _deployment_relations(project)
     return {
         "projectId": project.get("projectId"),
         "elements": {eid: selected(element, ELEMENT_KEYS)
                      for eid, element in project["elements"].items()},
         "relationships": sorted((value, count)
                                 for value, count in relations(project["relations"]).items()),
-        "views": {vid: view_semantics(view, project["relations"])
+        "deploymentRelationships": sorted((value, count)
+                                          for value, count in relations(dep_relations).items()),
+        "views": {vid: view_semantics(view, project["relations"], dep_relations)
                   for vid, view in project["views"].items()},
     }
 
@@ -244,6 +296,7 @@ def load_change_record(path):
 def graph_delta(core):
     return (any(core["elements"][key] for key in ("added", "removed", "modified"))
             or any(core["relationships"][key] for key in ("added", "removed", "modified"))
+            or any(core["deploymentRelationships"][key] for key in ("added", "removed", "modified"))
             or any(core["views"][key] for key in ("added", "removed", "modified")))
 
 
@@ -296,7 +349,9 @@ def review_fields(review, core, before, after, project_id):
     payload = {
         "format": SOURCE_BOUND_FORMAT,
         "diff": {"projectId": core["projectId"], "elements": core["elements"],
-                 "relationships": core["relationships"], "views": core["views"]},
+                 "relationships": core["relationships"],
+                 "deploymentRelationships": core["deploymentRelationships"],
+                 "views": core["views"]},
         "models": {"base": before, "head": after},
         "provenance": {"base": bound_summary(base_doc), "head": bound_summary(head_doc)},
         "change": review.get("change"),
@@ -338,8 +393,9 @@ def compare(base, head, review=None):
     ec = element_changes(before["elements"], after["elements"], ELEMENT_KEYS, ELEMENT_SUMMARY_KEYS)
     vc = element_changes(before["views"], after["views"], VIEW_KEYS)
     rc = relationship_changes(base["relations"], head["relations"])
+    drc = relationship_changes(_deployment_relations(base), _deployment_relations(head))
     core = {"projectId": base.get("projectId"), "elements": ec,
-            "relationships": rc, "views": vc}
+            "relationships": rc, "deploymentRelationships": drc, "views": vc}
     # "index" is commonly LikeC4's computed landscape projection and may
     # change when elements change, even without a source edit to that view.
     # Keep it visible (a user could author their own view named "index").

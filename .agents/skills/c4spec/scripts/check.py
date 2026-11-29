@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Advisory C4Spec validation: change/constraint schemas, refs and C4 model quality."""
+"""Legacy Python compatibility validator.
+
+Canonical validation lives in the `@slowickip/c4spec` TypeScript CLI (`c4spec validate`),
+which runs without Python or `jsonschema`. This helper is kept in maintenance/deprecation
+mode for legacy skills-only and offline record checks; new advisory rules are
+implemented only in the CLI.
+"""
 from __future__ import annotations
 
 import argparse
@@ -8,13 +14,6 @@ from pathlib import Path, PurePosixPath
 import re
 import sys
 
-try:
-    from jsonschema import Draft202012Validator, FormatChecker
-except ModuleNotFoundError as ex:
-    raise SystemExit(
-        f"Missing jsonschema for {sys.executable}. Install the bundled dependency with: "
-        f"{sys.executable} -m pip install -r {Path(__file__).resolve().parent.parent / 'requirements.txt'}"
-    ) from ex
 from diff import select_project  # Share released LikeC4 export selection with diff.py
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +32,14 @@ def read_json(path):
 
 
 def validate_schema(data, schema):
+    try:
+        from jsonschema import Draft202012Validator, FormatChecker
+    except ModuleNotFoundError as ex:
+        raise InputError(
+            f"Missing jsonschema for {sys.executable} (required only for --change/--constraints-file schema checks). "
+            f"Prefer `c4spec validate` (no Python required), or install the legacy dependency with: "
+            f"{sys.executable} -m pip install -r {ROOT / 'requirements.txt'}"
+        ) from ex
     spec = read_json(ROOT / "schemas" / schema)
     validator = Draft202012Validator(spec, format_checker=FormatChecker())
     return list(validator.iter_errors(data))

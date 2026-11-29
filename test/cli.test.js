@@ -277,3 +277,185 @@ test('native review previews, applies in scratch, and verifies the exact committ
   writeFileSync(review.review, JSON.stringify(packet));
   assert.match(cli(root, ['review', '--check-applied', review.review], 2).error, /differs from applying/);
 });
+
+test('diff and review support deployment-only relationships alongside logical ones', t => {
+  const temp = setup(t);
+  const root = join(temp, 'deployment-repo');
+  mkdirSync(root);
+  git(root, 'init', '-q');
+  git(root, 'config', 'user.email', 'test@example.invalid');
+  git(root, 'config', 'user.name', 'C4Spec test');
+  git(root, 'commit', '--allow-empty', '-qm', 'Empty baseline');
+  const base = git(root, 'rev-parse', 'HEAD');
+
+  const arch = join(root, 'architecture');
+  mkdirSync(arch);
+  const model = join(arch, 'model.c4');
+  const deploymentModel = (label, includeLogical = false) => `specification {
+  element app
+  deploymentNode host
+}
+model {
+  client = app 'Client' { description 'Sends requests.' }
+  server = app 'Server' { description 'Handles requests.' }
+  ${includeLogical ? "client -> server 'Logical API call'" : ''}
+}
+deployment {
+  left = host 'Left' { a = instanceOf client }
+  right = host 'Right' { b = instanceOf server }
+  ${label ? `left.a -> right.b '${label}'` : ''}
+}
+views {
+  deployment view runtime { include left.a, right.b }
+}
+`;
+  writeFileSync(model, deploymentModel('Calls in this environment'));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'Add deployment-only edge');
+
+  assert.equal(cli(root, ['validate']).valid, true);
+  const addedDiff = cli(root, ['diff', '--base', base]);
+  assert.equal(addedDiff.semantic.changed, true);
+  assert.equal(addedDiff.semantic.deploymentRelationships.added.length, 1);
+  assert.ok(addedDiff.semantic.views.added.includes('runtime'));
+  const bundle = join(temp, 'deployment-review');
+  const review = cli(root, ['review', '--base', base, '--out', bundle]);
+  assert.equal(review.valid, true);
+  assert.ok(existsSync(review.viewer));
+
+  const addedCommit = git(root, 'rev-parse', 'HEAD');
+  writeFileSync(model, deploymentModel('Calls over mTLS', true));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'Relabel deployment edge and add logical relation');
+  const mixedDiff = cli(root, ['diff', '--base', addedCommit]);
+  assert.equal(mixedDiff.semantic.changed, true);
+  assert.equal(mixedDiff.semantic.relationships.added.length, 1);
+  assert.equal(mixedDiff.semantic.deploymentRelationships.modified.length, 1);
+  assert.ok(mixedDiff.semantic.views.modified.includes('runtime'));
+
+  const mixedCommit = git(root, 'rev-parse', 'HEAD');
+  writeFileSync(model, deploymentModel('', true));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'Remove deployment-only edge');
+  const removedDiff = cli(root, ['diff', '--base', mixedCommit]);
+  assert.equal(removedDiff.semantic.changed, true);
+  assert.equal(removedDiff.semantic.deploymentRelationships.removed.length, 1);
+  assert.ok(removedDiff.semantic.views.modified.includes('runtime'));
+});
+
+test('init, doctor, and update support opencode and share .agents/skills with codex', t => {
+  const root = setup(t);
+  const dry = cli(root, ['init', '--agent', 'opencode', '--dry-run']);
+  assert.deepEqual(dry.agents, ['opencode']);
+  assert.deepEqual(dry.skillsToInstall, ['c4spec', 'c4spec-maintain']);
+  assert.equal(existsSync(join(root, '.agents')), false);
+
+  const basic = cli(root, ['init', '--agent', 'opencode']);
+  assert.deepEqual(basic.skillsToInstall, ['c4spec', 'c4spec-maintain']);
+  assert.ok(existsSync(join(root, '.agents', 'skills', 'c4spec', 'SKILL.md')));
+  assert.ok(existsSync(join(root, '.agents', 'skills', 'c4spec-maintain', 'SKILL.md')));
+  assert.equal(existsSync(join(root, '.claude')), false);
+
+  const doc = cli(root, ['doctor']);
+  assert.equal(doc.valid, true);
+  assert.equal(doc.skills.lockStatus, 'v2');
+  assert.equal(doc.skills.entries.length, 2);
+  assert.ok(doc.skills.entries.every(entry => entry.state === 'tracked'));
+
+  const preview = cli(root, ['update', '--dry-run']);
+  assert.equal(preview.valid, true);
+  assert.equal(preview.skills.length, 2);
+  assert.ok(preview.skills.every(skill => skill.state === 'tracked' && skill.changes.length === 0));
+
+  // Shared codex + opencode extended install inventories each skill once.
+  const extended = cli(root, ['init', '--agent', 'codex', 'opencode', '--profile', 'extended']);
+  assert.equal(extended.skillsToInstall.length, 7);
+  const after = cli(root, ['doctor']);
+  assert.equal(after.skills.entries.length, 9);
+  assert.equal(new Set(after.skills.entries.map(entry => entry.path)).size, 9);
+  assert.equal(cli(root, ['update', '--dry-run']).valid, true);
+});
+
+test('doctor and update distinguish missing, v1 legacy, v2, and malformed skills locks without mutating files', t => {
+  const { root } = repo(t);
+  const lock = join(root, 'skills-lock.json');
+
+  // Missing lockfile
+  const missingDoc = cli(root, ['doctor']);
+  assert.equal(missingDoc.valid, true);
+  assert.equal(missingDoc.skills.lockStatus, 'missing');
+  assert.equal(missingDoc.skills.lockIssue, undefined);
+  assert.deepEqual(missingDoc.skills.entries, []);
+  const missingPreview = cli(root, ['update', '--dry-run'], 1);
+  assert.equal(missingPreview.lockStatus, 'missing');
+  assert.equal(missingPreview.lockIssue, undefined);
+  assert.deepEqual(missingPreview.skills, []);
+
+  // Legacy v1 lock with no C4Spec entries (only unrelated skill)
+  const unrelatedV1 = JSON.stringify({
+    version: 1,
+    skills: { 'other-skill': { source: 'example/other', sourceType: 'github', computedHash: 'a'.repeat(64) } },
+  }, null, 2) + '\n';
+  writeFileSync(lock, unrelatedV1);
+  const v1UnrelatedDoc = cli(root, ['doctor']);
+  assert.equal(v1UnrelatedDoc.valid, true);
+  assert.equal(v1UnrelatedDoc.skills.lockStatus, 'legacy-v1');
+  assert.equal(v1UnrelatedDoc.skills.lockVersion, 1);
+  assert.equal(v1UnrelatedDoc.skills.lockIssue, undefined);
+  assert.match(v1UnrelatedDoc.skills.lockDetail, /no C4Spec entries/i);
+  assert.deepEqual(v1UnrelatedDoc.skills.entries, []);
+  const v1UnrelatedPreview = cli(root, ['update', '--dry-run'], 1);
+  assert.equal(v1UnrelatedPreview.lockStatus, 'legacy-v1');
+  assert.equal(v1UnrelatedPreview.lockIssue, undefined);
+  assert.deepEqual(v1UnrelatedPreview.skills, []);
+  assert.equal(readFileSync(lock, 'utf8'), unrelatedV1);
+
+  // Legacy v1 lock with a C4Spec entry does not equate v1 and v2 hashes
+  const folder = join(root, '.agents', 'skills', 'c4spec');
+  mkdirSync(join(folder, 'docs'), { recursive: true });
+  writeFileSync(join(folder, 'SKILL.md'), 'a\r\n');
+  writeFileSync(join(folder, 'docs', 'b.md'), 'b\n');
+  const v2MatchingHash = 'b22c4d22aa319d2924312fa18fcbfedc88fa89c74dbd8f298c683e1caf7b7f24';
+  const c4specV1 = JSON.stringify({
+    version: 1,
+    skills: {
+      c4spec: { source: 'slowickip/c4spec', computedHash: v2MatchingHash },
+      'other-skill': { source: 'example/other', computedHash: 'a'.repeat(64) },
+    },
+  });
+  writeFileSync(lock, c4specV1);
+  const v1C4Doc = cli(root, ['doctor']);
+  assert.equal(v1C4Doc.valid, true);
+  assert.equal(v1C4Doc.skills.lockStatus, 'legacy-v1');
+  assert.match(v1C4Doc.skills.lockIssue, /version 1/i);
+  assert.equal(v1C4Doc.skills.entries[0].state, 'unverified');
+  assert.match(v1C4Doc.skills.entries[0].detail, /version 2/i);
+  const v1C4Preview = cli(root, ['update', '--dry-run'], 1);
+  assert.equal(v1C4Preview.lockStatus, 'legacy-v1');
+  assert.equal(v1C4Preview.skills[0].state, 'unverified');
+  assert.equal(readFileSync(lock, 'utf8'), c4specV1);
+  assert.equal(readFileSync(join(folder, 'SKILL.md'), 'utf8'), 'a\r\n');
+
+  // Malformed lockfile
+  writeFileSync(lock, '{not valid json');
+  const malformedDoc = cli(root, ['doctor']);
+  assert.equal(malformedDoc.valid, true);
+  assert.equal(malformedDoc.skills.lockStatus, 'invalid');
+  assert.ok(malformedDoc.skills.lockIssue);
+  const malformedPreview = cli(root, ['update', '--dry-run'], 1);
+  assert.equal(malformedPreview.lockStatus, 'invalid');
+  assert.equal(readFileSync(lock, 'utf8'), '{not valid json');
+
+  // Fresh init --agent opencode on a repo with an unrelated v1 lock preserves the unrelated entry
+  const fresh = setup(t);
+  writeFileSync(join(fresh, 'skills-lock.json'), unrelatedV1);
+  cli(fresh, ['init', '--agent', 'opencode', '--dry-run']);
+  assert.equal(readFileSync(join(fresh, 'skills-lock.json'), 'utf8'), unrelatedV1);
+  cli(fresh, ['init', '--agent', 'opencode']);
+  const migratedLock = JSON.parse(readFileSync(join(fresh, 'skills-lock.json'), 'utf8'));
+  assert.equal(migratedLock.version, 2);
+  assert.ok(Object.hasOwn(migratedLock.skills, 'other-skill'));
+  assert.ok(Object.hasOwn(migratedLock.skills, 'c4spec'));
+  assert.ok(Object.hasOwn(migratedLock.skills, 'c4spec-maintain'));
+  assert.equal(cli(fresh, ['update', '--dry-run']).valid, true);
+});

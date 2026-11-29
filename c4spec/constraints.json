@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "constraints": [
+    {
+      "id": "ignore-only-empty-default-project",
+      "statement": "Without an explicit --project selector, project selection MUST ignore a synthetic default export only when its logical and deployment elements, relations, and views are all empty; non-empty default, multiple real projects, and conflicting duplicates MUST be rejected.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/model.test.js",
+        "tests/test_diff.py"
+      ]
+    },
+    {
+      "id": "resolve-deployment-only-relations",
+      "statement": "Semantic view comparison MUST resolve deployment-view edges against both logical relations and deployments.relations while distinguishing scopes and rejecting absent or conflicting relation IDs.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/model.test.js",
+        "test/cli.test.js",
+        "tests/test_diff.py"
+      ]
+    },
+    {
+      "id": "read-only-v1-lock-inspection",
+      "statement": "c4spec doctor and --dry-run commands MUST leave skills-lock.json and installed skill trees byte-for-byte unchanged and MUST NOT equate legacy version 1 lock hashes to version 2 hashes.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js"
+      ]
+    },
+    {
+      "id": "stdlib-only-legacy-check-help",
+      "statement": "Legacy check.py --help and model-only --model-json invocations MUST run on stdlib Python without jsonschema, exiting 2 only when schema validation requires absent jsonschema.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "tests/test_check.py"
+      ]
+    }
+  ]
+}
