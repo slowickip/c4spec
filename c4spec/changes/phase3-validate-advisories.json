@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "phase3-validate-advisories",
+  "intent": "Upgrade c4spec validate with kind-aware C4 advisories, accurate implementation_detail matching, deployment relationship checks, specification notation checks, #infrastructure leak checks, L1-to-L2 continuity, static visibility, picker duplication, dynamic complexity/label length advisories, and AST-level no-op include/exclude predicate detection via LikeC4.fromWorkspace().",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "constraints": [
+    {
+      "id": "advisories-never-fail-valid-models",
+      "statement": "Model-quality advisories (kind-aware technology, notation, infrastructure leaks, L1-to-L2 continuity, static visibility, picker duplication, dynamic complexity, and no-op predicates) MUST be emitted as warnings without turning a compiler-valid model invalid, while genuine dangling model or deployment relations remain errors.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js",
+        "test/cli.test.js"
+      ]
+    },
+    {
+      "id": "behavioral-kinds-exempt-from-software-technology",
+      "statement": "Elements classified as behavioral (#behavior or state/stage/outcome/lifecycle kinds) or non-software MUST NOT trigger missing_technology warnings and MUST be excluded from structural L1-to-L2 continuity checks.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js"
+      ]
+    },
+    {
+      "id": "detect-noop-predicates-with-source-location",
+      "statement": "c4spec validate MUST report include/exclude predicates that change neither nodes nor edges with the view ID, source location, and a descendant-syntax hint (. ** or instance path) for ancestor relation predicates in deployment views.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/model.ts",
+      "state": "declared",
+      "note": "Preserves optional specification metadata on ComputedModel for kind and notation advisories."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/validation.ts",
+      "state": "declared",
+      "note": "Implements #10, #9 notation, and #16 deterministic model-quality advisories."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/predicates.ts",
+      "state": "declared",
+      "note": "Implements #19 no-op include/exclude predicate detection using LikeC4.fromWorkspace() AST offsets."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/commands.ts",
+      "state": "declared",
+      "note": "Wires AST no-op predicate advisories into c4spec validate."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/validation.test.js",
+      "state": "declared",
+      "note": "Positive and negative unit fixtures for all #10, #9 notation, and #16 advisories. Run via npm test."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/cli.test.js",
+      "state": "declared",
+      "note": "End-to-end CLI validate tests including #19 deployment ancestor predicate forms and element-view exclusions. Run via npm test."
+    }
+  ]
+}
