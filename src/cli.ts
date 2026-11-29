@@ -59,7 +59,7 @@ export async function runCli(argv: string[] = process.argv) {
 
   program.command('init [directory]')
     .description('Scaffold a model and optionally install C4Spec skills')
-    .option('--agent <ids...>', 'install skills for codex and/or claude-code')
+    .option('--agent <ids...>', 'install skills for codex, opencode, and/or claude-code')
     .addOption(new Option('--profile <name>', 'diagram maintenance (basic) or model-first workflow (extended)')
       .choices(Object.keys(skillProfiles)).default('basic'))
     .option('--dry-run', 'show intended changes')
@@ -83,10 +83,11 @@ export async function runCli(argv: string[] = process.argv) {
       output(doctor(command.optsWithGlobals<ModelOptions>()), json, result => {
         console.log('C4Spec ' + result.versions.c4spec + ' / validated LikeC4 ' + result.versions.likec4);
         for (const check of result.checks) console.log((check.ok ? 'OK ' : 'FAIL ') + check.name + ' — ' + check.detail);
-        const { entries, lockIssue } = result.skills;
+        const { entries, lockIssue, lockDetail } = result.skills;
         const revisions = new Set(entries.map(skill => skill.revision ?? 'no recorded commit'));
         console.log('C4Spec skills — ' + ([...revisions].join(', ') || 'no project skills found'));
         if (lockIssue) console.log('Review skills lock — ' + lockIssue);
+        else if (lockDetail) console.log('Skills lock — ' + lockDetail);
         for (const skill of entries.filter(entry => entry.state !== 'tracked')) {
           console.log('Review ' + skill.path + ' — ' + (skill.detail ?? skill.state));
         }
@@ -100,6 +101,7 @@ export async function runCli(argv: string[] = process.argv) {
       output(previewSkillUpdate(command.optsWithGlobals<ModelOptions>().repo), json, result => {
         console.log('Preview C4Spec ' + result.target.c4spec + ' skills / LikeC4 ' + result.target.likec4);
         if (result.lockIssue) console.log('Review skills lock — ' + result.lockIssue);
+        else if (result.lockDetail) console.log('Skills lock — ' + result.lockDetail);
         if (!result.skills.length) console.log('No C4Spec project skills found');
         for (const skill of result.skills) {
           console.log(skill.path + ' — ' + (skill.detail ?? skill.state));

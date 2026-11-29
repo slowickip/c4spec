@@ -10,13 +10,16 @@ Follow the [CLI installation instructions](../README.md#install-and-try-the-cli)
 In a project with an existing model, run `c4spec doctor` to check model
 discovery and `c4spec validate` to compile it.
 
-Use `c4spec init --agent codex claude-code --dry-run` to preview the starter
-model and the default `basic` profile. Omit `--dry-run` to install the shared
-modeling and diagram maintenance skills. Choose `--profile extended` to
-include the model-first workflow skills. Run the extended command later with
-the same agents to add missing skills while preserving existing files.
-Both profiles preserve an existing LikeC4 model. Run `c4spec init` without
-`--agent` to set up only the model.
+Use `c4spec init --agent codex opencode claude-code --dry-run` to preview the
+starter model and the default `basic` profile (pass whichever agents you use:
+`codex`, `opencode`, and/or `claude-code`). Omit `--dry-run` to install the
+shared modeling and diagram maintenance skills. Both `codex` and `opencode`
+share the `.agents/skills` discovery path, so combining them installs and
+inventories each skill once. Choose `--profile extended` to include the
+model-first workflow skills. Run the extended command later with the same
+agents to add missing skills while preserving existing files. Both profiles
+preserve an existing LikeC4 model. Run `c4spec init` without `--agent` to set
+up only the model.
 
 Use `--repo /path/to/project` to run from another directory. By default the CLI
 recognizes `architecture/`, `docs/architecture/`, a root-level model, or a

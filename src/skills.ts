@@ -18,6 +18,7 @@ const folderHash = /^[0-9a-f]{64}$/i;
 const ignoredDirectories = new Set(['.git', '__pycache__', '__pypackages__']);
 type Files = Map<string, Buffer>;
 type SkillState = 'tracked' | 'modified' | 'unverified' | 'missing' | 'blocked';
+type LockStatus = 'missing' | 'v2' | 'legacy-v1' | 'invalid';
 
 interface SkillInstallation {
   name: string;
@@ -25,6 +26,13 @@ interface SkillInstallation {
   state: SkillState;
   revision?: string;
   detail?: string;
+}
+
+interface LockState {
+  status: LockStatus;
+  version?: number;
+  skills: Record<string, unknown>;
+  issue?: string;
 }
 
 function readSkillFiles(directory: string, prefix = '', files: Files = new Map()): Files {
@@ -59,33 +67,54 @@ function hashSkillFiles(files: Files) {
   return hash.digest('hex');
 }
 
-function readLock(root: string) {
+function readLock(root: string): LockState {
   const path = join(root, 'skills-lock.json');
   const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (stat === undefined) return {};
-  if (!stat.isFile()) throw new InputError('Expected a regular skills-lock.json file');
-  const lock = readJson(path);
-  if (!isObject(lock) || lock.version !== 2 || !isObject(lock.skills)) {
-    throw new InputError('Expected a version 2 skills-lock.json for verifying installed skill content');
+  if (stat === undefined) return { status: 'missing', skills: {} };
+  if (!stat.isFile()) {
+    return { status: 'invalid', skills: {}, issue: 'Expected a regular skills-lock.json file' };
   }
-  return lock.skills;
+  let lock: unknown;
+  try {
+    lock = readJson(path);
+  } catch (error) {
+    return { status: 'invalid', skills: {}, issue: errorMessage(error) };
+  }
+  if (!isObject(lock) || !isObject(lock.skills)) {
+    return {
+      status: 'invalid', skills: {},
+      issue: 'Expected skills-lock.json to contain a version and skills object',
+    };
+  }
+  if (lock.version === 2) {
+    return { status: 'v2', version: 2, skills: lock.skills };
+  }
+  if (lock.version === 1) {
+    return { status: 'legacy-v1', version: 1, skills: lock.skills };
+  }
+  return {
+    status: 'invalid',
+    version: typeof lock.version === 'number' ? lock.version : undefined,
+    skills: {},
+    issue: 'Expected a version 2 skills-lock.json for verifying installed skill content',
+  };
 }
 
+const legacyV1UpgradeDetail =
+  'Legacy version 1 skills-lock.json uses a different hash format and cannot verify v2 content hashes. ' +
+  'Review local edits and reinstall C4Spec skills with skills@1.9.0 or c4spec init --agent <agent> to upgrade the lock to version 2.';
+
 function inventory(root: string) {
-  let lock: Record<string, unknown> = {};
-  let lockIssue: string | undefined;
-  try {
-    lock = readLock(root);
-  } catch (error) {
-    lockIssue = errorMessage(error);
-  }
+  const lockState = readLock(root);
+  const lock = lockState.skills;
   const installations: { info: SkillInstallation; files?: Files }[] = [];
   for (const name of skillProfiles.extended) {
     const candidate = lock[name];
     const entry = isObject(candidate) ? candidate : undefined;
     const revision = [entry?.commit, entry?.ref]
       .find((value): value is string => typeof value === 'string' && commitSha.test(value));
-    const digest = typeof entry?.computedHash === 'string' && folderHash.test(entry.computedHash)
+    const digest = lockState.status === 'v2' &&
+      typeof entry?.computedHash === 'string' && folderHash.test(entry.computedHash)
       ? entry.computedHash.toLowerCase() : undefined;
     const canonical = join(root, skillPaths[0], name);
     let found = false;
@@ -103,9 +132,11 @@ function inventory(root: string) {
           throw new InputError('Review the skill path before upgrading it');
         }
         const files = readSkillFiles(resolved);
-        const state = !files.has('SKILL.md') ? 'missing'
+        const state: SkillState = !files.has('SKILL.md') ? 'missing'
           : !digest ? 'unverified' : hashSkillFiles(files) === digest ? 'tracked' : 'modified';
-        installations.push({ info: { ...identity, state }, files });
+        const detail = state === 'unverified' && lockState.status === 'legacy-v1' && entry
+          ? legacyV1UpgradeDetail : undefined;
+        installations.push({ info: detail ? { ...identity, state, detail } : { ...identity, state }, files });
       } catch (error) {
         found = true;
         installations.push({ info: { ...identity, state: 'blocked', detail: errorMessage(error) } });
@@ -115,17 +146,35 @@ function inventory(root: string) {
       installations.push({ info: { name, path: posix.join(skillPaths[0], name), revision, state: 'missing' } });
     }
   }
-  return { lockIssue, installations };
+  const hasLegacyC4SpecLock = lockState.status === 'legacy-v1' &&
+    skillProfiles.extended.some(name => Object.hasOwn(lock, name));
+  const lockIssue = lockState.issue ?? (hasLegacyC4SpecLock ? legacyV1UpgradeDetail : undefined);
+  const lockDetail = lockState.status === 'legacy-v1' && !hasLegacyC4SpecLock
+    ? 'Legacy version 1 skills-lock.json contains no C4Spec entries; left unchanged.'
+    : undefined;
+  return {
+    lockStatus: lockState.status,
+    lockVersion: lockState.version,
+    lockIssue,
+    lockDetail,
+    installations,
+  };
 }
 
 export function installedSkills(root: string) {
-  const { lockIssue, installations } = inventory(root);
-  return { lockIssue, entries: installations.map(({ info }) => info) };
+  const { lockStatus, lockVersion, lockIssue, lockDetail, installations } = inventory(root);
+  return {
+    lockStatus,
+    ...(lockVersion !== undefined ? { lockVersion } : {}),
+    lockIssue,
+    ...(lockDetail !== undefined ? { lockDetail } : {}),
+    entries: installations.map(({ info }) => info),
+  };
 }
 
 export function previewSkillUpdate(repo?: string) {
   const { root } = resolveWorkspace(repo);
-  const { lockIssue, installations } = inventory(root);
+  const { lockStatus, lockVersion, lockIssue, lockDetail, installations } = inventory(root);
   const skills = installations.map(({ info, files }) => {
     const changes: { path: string; action: 'add' | 'update' | 'remove' }[] = [];
     if (files) {
@@ -145,6 +194,10 @@ export function previewSkillUpdate(repo?: string) {
   return {
     root, dryRun: true, target: { c4spec: pkg.version, likec4: compilerVersion },
     valid: !lockIssue && skills.length > 0 && skills.every(skill => skill.state === 'tracked'),
-    lockIssue, skills,
+    lockStatus,
+    ...(lockVersion !== undefined ? { lockVersion } : {}),
+    lockIssue,
+    ...(lockDetail !== undefined ? { lockDetail } : {}),
+    skills,
   };
 }

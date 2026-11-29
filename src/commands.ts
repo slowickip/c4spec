@@ -45,7 +45,11 @@ views {
 }
 `;
 
-const supportedAgents = new Set(['codex', 'claude-code']);
+const agentSkillFolder: Record<string, string> = {
+  codex: skillPaths[0],
+  opencode: skillPaths[0],
+  'claude-code': skillPaths[1],
+};
 
 export function version() {
   return { c4spec: pkg.version, likec4: compilerVersion, node: process.versions.node };
@@ -89,8 +93,8 @@ export function init(dir: string | undefined, options: InitOptions) {
     throw new InputError('Use either the init directory argument or --repo');
   }
   const agents = [...new Set(options.agent ?? [])];
-  if (agents.some(agent => !supportedAgents.has(agent))) {
-    throw new InputError('Supported init agents are codex and claude-code');
+  if (agents.some(agent => !Object.hasOwn(agentSkillFolder, agent))) {
+    throw new InputError('Supported init agents are codex, opencode, and claude-code');
   }
   const { profile } = options;
   const target = resolve(dir ?? options.repo ?? process.cwd());
@@ -101,7 +105,7 @@ export function init(dir: string | undefined, options: InitOptions) {
   const file = join(model, 'model.c4');
   const needsModel = !hasModel(model);
   if (needsModel && pathExists(file)) throw new InputError('Model path is already occupied: ' + file);
-  const agentFolders = agents.map(agent => agent === 'codex' ? skillPaths[0] : skillPaths[1]);
+  const agentFolders = [...new Set(agents.map(agent => agentSkillFolder[agent]))];
   const skillsToInstall = agents.length ? planSkillInstall(root, skillProfiles[profile], agentFolders) : [];
 
   if (!options.dryRun) {
