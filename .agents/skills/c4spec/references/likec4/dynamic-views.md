@@ -445,6 +445,83 @@ dynamic view checkout-flow {
 
 Use `variant sequence` when the prompt explicitly asks for UML-style sequence rendering.
 
+## Infrastructure Hops in Sequences (`#infrastructure`)
+
+LikeC4 dynamic views accept only logical `model` elements, not deployment
+instances. When an ingress controller, auth proxy or sidecar makes a decision
+that matters to the sequence (for example, TLS termination + auth subrequest,
+routing branch, or failure mode), tag it `#infrastructure` (or use a kind with
+`#infrastructure` in `specification {}`) and exclude it from L1/L2/L3 structural
+views with `exclude * where tag is #infrastructure`. If a hop adds no decision,
+omit the element and record it in the relationship `technology` or `notes`.
+
+```likec4
+specification {
+  element person { notation "Person" }
+  element system { notation "Software system" }
+  element app { notation "Application" }
+  element external { notation "External system" }
+  element infrastructure { #infrastructure; notation "Infrastructure hop" }
+  tag infrastructure
+}
+
+model {
+  patron = person 'Patron' { description 'Submits book reservations.' }
+  catalog = external 'Catalog service' { description 'Tracks book availability.' }
+  library = system 'Library' {
+    description 'Manages book reservations.'
+    ingress = infrastructure 'Ingress controller' {
+      technology 'NGINX'
+      description 'Routes public health checks and authenticated reservation paths.'
+    }
+    oauthProxy = infrastructure 'OAuth proxy' {
+      technology 'oauth2-proxy'
+      description 'Validates session tokens before forwarding protected paths.'
+    }
+    api = app 'Reservation API' {
+      technology 'Python'
+      description 'Creates and queries book reservations.'
+    }
+    ingress -> oauthProxy 'Checks session on protected paths' 'HTTPS'
+    ingress -> api 'Forwards allowed requests' 'HTTP'
+    api -> catalog 'Checks copy availability' 'HTTPS'
+  }
+  patron -> library.ingress 'Sends HTTP requests' 'HTTPS'
+  patron -> library.api 'Manages reservations' 'HTTPS'
+}
+
+views {
+  view containers of library {
+    title 'L2 — Library containers'
+    include *
+    exclude * where tag is #infrastructure
+  }
+
+  dynamic view ingressRouting {
+    variant sequence
+    title 'Public health check vs. authenticated reservation'
+    alt {
+      when 'GET /health' {
+        patron -> library.ingress 'GET /health'
+        library.ingress -> library.api 'Forward health check'
+        library.ingress <- library.api '200 OK'
+        patron <- library.ingress '200 OK'
+      }
+      else 'POST /reservations' {
+        patron -> library.ingress 'POST /reservations'
+        library.ingress -> library.oauthProxy 'Validate session'
+        library.ingress <- library.oauthProxy '200 Authorized'
+        library.ingress -> library.api 'Forward reservation request'
+        library.api -> catalog 'Check copy availability'
+        library.api <- catalog 'Copy available'
+        library.ingress <- library.api '201 Created'
+        patron <- library.ingress '201 Created'
+      }
+    }
+  }
+}
+```
+
 ## Quick anti-patterns
 
 - Rewriting a requested chain as separate top-level steps

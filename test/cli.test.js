@@ -459,3 +459,85 @@ test('doctor and update distinguish missing, v1 legacy, v2, and malformed skills
   assert.ok(Object.hasOwn(migratedLock.skills, 'c4spec-maintain'));
   assert.equal(cli(fresh, ['update', '--dry-run']).valid, true);
 });
+
+test('bundled guidance examples compile with expected sequence direction, tag filtering, and cross-repo independence', t => {
+  const root = setup(t);
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+  const likec4Bin = join(repoRoot, 'node_modules', '.bin', 'likec4');
+
+  function extractBlocks(relPath) {
+    const text = readFileSync(join(repoRoot, relPath), 'utf8');
+    return [...text.matchAll(/```likec4\n([\s\S]*?)\n```/g)].map(match => match[1]);
+  }
+
+  function exportBlock(name, source) {
+    const dir = join(root, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'model.c4'), source);
+    const out = join(dir, 'computed.json');
+    run(likec4Bin, ['export', 'json', '--skip-layout', '-o', out, '.'], dir);
+    const parsed = JSON.parse(readFileSync(out, 'utf8'));
+    return Array.isArray(parsed) ? parsed[0] : parsed;
+  }
+
+  // 1. Verify api-sequence response arrow in views.md travels from auth back to gateway (#9)
+  const viewsBlocks = extractBlocks('.agents/skills/c4spec/references/likec4/views.md');
+  const apiSeq = viewsBlocks.find(block => block.includes('dynamic view api-sequence'));
+  assert.ok(apiSeq, 'Expected api-sequence example in views.md');
+  const seqExport = exportBlock('api-seq', `specification { element app }
+model {
+  client = app 'Client'
+  gateway = app 'Gateway'
+  auth = app 'Auth'
+  orders = app 'Orders'
+  db = app 'DB'
+}
+views {
+${apiSeq}
+}
+`);
+  const okEdge = seqExport.views['api-sequence'].edges.find(edge => edge.label === '200 OK');
+  assert.ok(okEdge, 'Expected 200 OK return edge in api-sequence');
+  assert.equal(okEdge.source, 'auth');
+  assert.equal(okEdge.target, 'gateway');
+
+  // 2. Verify folder/lifecycle example in views.md separates #behavior from structural context (#9)
+  const folderExample = viewsBlocks.find(block => block.includes("views 'Overview'"));
+  assert.ok(folderExample, 'Expected folder/lifecycle example in views.md');
+  const folderExport = exportBlock('folder-lifecycle', folderExample);
+  assert.deepEqual(folderExport.views.index.nodes.map(node => node.id), ['library']);
+  assert.deepEqual(
+    folderExport.views.reservationStates.nodes.map(node => node.id).sort(),
+    ['reservations.queued', 'reservations.ready'],
+  );
+  assert.ok(Object.hasOwn(folderExport.views, 'libraryContainers'));
+  assert.ok(Object.hasOwn(folderExport.views, 'confirmReservation'));
+
+  // 3. Verify #infrastructure example in dynamic-views.md appears in sequence but not in L2 (#16)
+  const dynBlocks = extractBlocks('.agents/skills/c4spec/references/likec4/dynamic-views.md');
+  const infraExample = dynBlocks.find(block => block.includes('dynamic view ingressRouting'));
+  assert.ok(infraExample, 'Expected ingressRouting example in dynamic-views.md');
+  const infraExport = exportBlock('infra-hops', infraExample);
+  const seqNodes = new Set(infraExport.views.ingressRouting.nodes.map(node => node.id));
+  assert.ok(seqNodes.has('library.ingress'));
+  assert.ok(seqNodes.has('library.oauthProxy'));
+  assert.ok(seqNodes.has('library.api'));
+  const l2Nodes = new Set(infraExport.views.containers.nodes.map(node => node.id));
+  assert.ok(l2Nodes.has('library.api'));
+  assert.equal(l2Nodes.has('library.ingress'), false);
+  assert.equal(l2Nodes.has('library.oauthProxy'), false);
+
+  // 4. Verify cross-repository models in docs/consumer-guide.md validate independently (#12)
+  const consumerBlocks = extractBlocks('docs/consumer-guide.md').filter(
+    block => block.includes('specification {') && block.includes('model {'),
+  );
+  assert.equal(consumerBlocks.length, 2, 'Expected two cross-repo examples in docs/consumer-guide.md');
+  for (const [index, block] of consumerBlocks.entries()) {
+    const isolated = join(root, `cross-repo-${index}`);
+    mkdirSync(join(isolated, 'architecture'), { recursive: true });
+    writeFileSync(join(isolated, 'architecture', 'model.c4'), block);
+    const report = cli(isolated, ['validate']);
+    assert.equal(report.valid, true);
+    assert.equal(report.records.errors, 0);
+  }
+});

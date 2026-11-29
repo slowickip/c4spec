@@ -79,6 +79,92 @@ Use [direct Git comparison](#direct-git-comparison-and-behavioral-obligations)
 to inspect the committed change. The optional PR workflow below can show
 rendered changes directly in GitHub.
 
+## Model ownership across repository boundaries
+
+Each repository owns the architectural facts defined by its own source code or
+manifests and must validate independently with **only its own files present**
+(no shared parent checkout, copied internals, or synchronized releases). This
+works directly in the basic profile without introducing a separate requirements
+workflow.
+
+- **Interface-only external stubs + ownership links:** In a consuming
+  repository, model a neighboring system at the interface you actually call and
+  add a LikeC4 `link` pointing to the owning repository or model for internals.
+- **Application vs. deployment ownership:** When one repository owns an
+  application and another owns its Kubernetes/IaC deployment, model what the
+  application **supports** in the app repository and what is **deployed and
+  enabled** in the deployment repository. Never infer live runtime behavior
+  from either repository alone.
+
+Synthetic two-repository example (each validates on its own with `c4spec validate`):
+
+```likec4
+// repo: reservation-app/architecture/model.c4 (owns application containers & supported APIs)
+specification {
+  element app { notation "Application" }
+  element external { notation "External system" }
+}
+model {
+  reservationApi = app 'Reservation API' {
+    technology 'Python'
+    description 'Exposes HTTP reservation endpoints and optional SMTP notifications.'
+  }
+  mailProvider = external 'Mail provider' {
+    description 'External SMTP interface used when notifications are enabled.'
+    link https://example.invalid/org/mail-platform 'Owning repository'
+  }
+  reservationApi -> mailProvider 'Sends confirmation emails when configured' 'SMTP'
+}
+views {
+  view context {
+    title 'L1 — Reservation API context'
+    include *
+  }
+}
+```
+
+```likec4
+// repo: library-deploy/architecture/model.c4 (owns live placement & enabled integrations)
+specification {
+  element app { notation "Deployed application" }
+  element external { notation "Managed external service" }
+  deploymentNode cluster { notation "Kubernetes cluster" }
+  deploymentNode namespace { notation "Namespace" }
+}
+model {
+  reservationApi = app 'Reservation API' {
+    technology 'Python'
+    description 'Deployed workload; internal design owned by reservation-app.'
+    link https://example.invalid/org/reservation-app 'Owning application repository'
+  }
+  mailProvider = external 'Managed Mail Relay' {
+    description 'Enabled in production cluster for outbound notifications.'
+  }
+  reservationApi -> mailProvider 'Sends production confirmation emails' 'SMTPS'
+}
+deployment {
+  prod = cluster 'Production' {
+    ns = namespace 'library' {
+      api = instanceOf reservationApi
+    }
+  }
+  externalServices = cluster 'Managed services' {
+    relay = instanceOf mailProvider
+  }
+}
+views {
+  deployment view prodRuntime {
+    title 'Production runtime placement'
+    include prod.ns.api, externalServices.relay
+  }
+}
+```
+
+From either repository, a reader can see the shared interface, follow `link` to
+the owning repository, and know where to propose an implementation change
+(`reservation-app`), a deployment change (`library-deploy`), or an interface
+change (both).
+
 ## GitHub PR diagram review
 
 An installed diagram workflow works with direct model edits and native
