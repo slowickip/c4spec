@@ -73,25 +73,15 @@ model {
   c4spec.cli -> git 'Reads exact revisions and their model source patches' 'Git CLI'
   c4spec.cli -> likec4 'Compiles models, inspects predicates, rehearses native diffs and builds viewers' 'Pinned LikeC4 CLI and Node API'
   github -> c4spec.prReview 'Triggers diagram review when a pull request changes' 'Pull request event'
-  c4spec.prReview -> git 'Reads committed models at the merge base and head' 'Git CLI'
-  c4spec.prReview -> likec4 'Renders committed diagrams for comparison' 'Pinned LikeC4 CLI'
   c4spec.prReview -> github 'Uploads diagram artifacts and manages comments on same-repository pull requests' 'GitHub API'
   github -> c4spec.verification 'Starts checks on pull requests and default-branch pushes' 'Actions events'
   c4spec.verification -> github 'Reports functional and workflow security results' 'GitHub Actions checks'
   github -> c4spec.release 'Starts release automation on a default-branch push' 'Push event'
   c4spec.release -> github 'Reads checks for the exact commit and manages version PRs, tags, releases and SBOMs' 'GitHub API'
   c4spec.release -> npmRegistry 'Publishes the CLI with provenance' 'npm Trusted Publishing via OIDC'
+  c4spec.prReview -> c4spec.cli 'Compares committed diagrams and prepares PR review artifacts' 'C4Spec CLI'
 }
 
-diff prVisualDiffCli 'Move PR visual diagram comparison into C4Spec CLI and reusable workflow' {
-  remove {
-    c4spec.prReview -> git 'Reads committed models at the merge base and head'
-    c4spec.prReview -> likec4 'Renders committed diagrams for comparison'
-  }
-  add {
-    c4spec.prReview -> c4spec.cli 'Compares committed diagrams and prepares PR review artifacts' 'C4Spec CLI'
-  }
-}
 
 views {
   view index {
