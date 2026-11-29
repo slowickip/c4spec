@@ -83,6 +83,16 @@ model {
   c4spec.release -> npmRegistry 'Publishes the CLI with provenance' 'npm Trusted Publishing via OIDC'
 }
 
+diff prVisualDiffCli 'Move PR visual diagram comparison into C4Spec CLI and reusable workflow' {
+  remove {
+    c4spec.prReview -> git 'Reads committed models at the merge base and head'
+    c4spec.prReview -> likec4 'Renders committed diagrams for comparison'
+  }
+  add {
+    c4spec.prReview -> c4spec.cli 'Compares committed diagrams and prepares PR review artifacts' 'C4Spec CLI'
+  }
+}
+
 views {
   view index {
     title 'L1 — C4Spec system context'
