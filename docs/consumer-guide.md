@@ -33,20 +33,21 @@ For the basic profile (`c4spec` + `c4spec-maintain`), the canonical validation
 command is:
 
 ```bash
-npx --yes @slowickip/c4spec@0.1.0-alpha.4 validate
+c4spec validate
+# or without installing globally (pin a specific version in CI):
+npx --yes @slowickip/c4spec@latest validate
 ```
 
-(or your project's pinned `c4spec` version / local install). It compiles with
-bundled LikeC4 **1.61.0**, runs C4Spec's advisory checks, and requires Node.js
-`^22.23.3 || ^24.0.0 || ^26.0.0` with no Python dependency. Exit codes are `0`
-(valid; advisories may still be reported as warnings), `1` (compiler or record
-validation failure), and `2` (invalid CLI arguments, missing model, or tooling
-error). Skills-only installs that run `likec4 validate` directly perform
-compilation only and skip C4Spec's advisory checks. The legacy Python helper
-(`scripts/check.py`) is deprecated for new rules and kept only for backward
-compatibility; its `--help` and `--model-json` paths run on stdlib Python
-without `jsonschema`, while `--change` / `--constraints-file` require
-`jsonschema` (exiting `2` if absent).
+It compiles with the CLI's bundled LikeC4 compiler, runs C4Spec's advisory
+checks, and requires Node.js `^22.23.3 || ^24.0.0 || ^26.0.0` with no Python
+dependency. Exit codes are `0` (valid; advisories may still be reported as
+warnings), `1` (compiler or record validation failure), and `2` (invalid CLI
+arguments, missing model, or tooling error). Skills-only installs that run
+`likec4 validate` directly perform compilation only and skip C4Spec's advisory
+checks. The legacy Python helper (`scripts/check.py`) is deprecated for new
+rules and kept only for backward compatibility; its `--help` and `--model-json`
+paths run on stdlib Python without `jsonschema`, while `--change` /
+`--constraints-file` require `jsonschema` (exiting `2` if absent).
 
 The shared skill bundles C4Spec-maintained DSL/CLI instructions in
 `references/likec4/README.md`; install no separate upstream DSL skill. The

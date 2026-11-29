@@ -102,7 +102,7 @@ function readLock(root: string): LockState {
 
 const legacyV1UpgradeDetail =
   'Legacy version 1 skills-lock.json uses a different hash format and cannot verify v2 content hashes. ' +
-  'Review local edits and reinstall C4Spec skills with skills@1.9.0 or c4spec init --agent <agent> to upgrade the lock to version 2.';
+  'Review local edits and reinstall C4Spec skills with `c4spec init --agent <agent>` (or `skills add`) to upgrade the lock to version 2.';
 
 function inventory(root: string) {
   const lockState = readLock(root);

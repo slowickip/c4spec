@@ -37,7 +37,7 @@ def _is_empty_synthetic_default(entry):
 
 
 def select_project(data, project_id=None):
-    """Normalize 1.59/1.60/1.61 LikeC4 export shapes without silently dropping data.
+    """Normalize LikeC4 JSON export shapes without silently dropping data.
 
     Shared by the diff and structural checker. Identical repeated records for
     one project are accepted; a demonstrably empty synthetic `default` stub is

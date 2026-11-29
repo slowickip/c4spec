@@ -39,8 +39,9 @@ checks decide whether an example is valid; prose alone is not evidence.
 ## Pinned commands
 
 Use the same explicit compiler for validation, review, export and apply. For
-projects using the C4Spec CLI, prefer `npx --yes @slowickip/c4spec@0.1.0-alpha.4 validate`
-(or the project's pinned `c4spec` version) to run both compilation and advisory checks:
+projects using the C4Spec CLI, prefer `c4spec validate` (or
+`npx --yes @slowickip/c4spec@latest validate`, or your project's pinned
+`@slowickip/c4spec@<version>`) to run both compilation and advisory checks:
 
 ```sh
 npx --yes likec4@1.61.0 --version

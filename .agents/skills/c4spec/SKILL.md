@@ -42,15 +42,15 @@ shared skill. No separate upstream skill installation or live prompt is needed.
 ## Model checks
 
 The `@slowickip/c4spec` CLI is the canonical validator and requires no Python:
-run `npx --yes @slowickip/c4spec@0.1.0-alpha.4 validate` (or the project's
-pinned `c4spec` binary) to compile with the pinned LikeC4 compiler and run
-C4Spec's advisory checks. For a skills-only install without the CLI, run the
-project's pinned `likec4 validate` (compile-only; no C4Spec advisory checks).
-Legacy Python helpers and JSON schemas remain bundled under `scripts/` and
-`schemas/` for backward compatibility and LikeC4 1.60.0 record checks, but new
-advisory rules live only in the CLI. Compilation validates model syntax and
-references. Source evidence and executed tests establish separate facts about
-the implementation.
+run `c4spec validate` (or `npx --yes @slowickip/c4spec@latest validate`, or
+your project's pinned `@slowickip/c4spec@<version>`) to compile with the
+pinned LikeC4 compiler and run C4Spec's advisory checks. For a skills-only
+install without the CLI, run the project's pinned `likec4 validate`
+(compile-only; no C4Spec advisory checks). Legacy Python helpers and JSON
+schemas remain bundled under `scripts/` and `schemas/` for backward
+compatibility, but new advisory rules live only in the CLI. Compilation
+validates model syntax and references. Source evidence and executed tests
+establish separate facts about the implementation.
 
 ## Provenance
 

@@ -40,9 +40,9 @@ proposals, requirements and implementation.
 
 ## Check and present the result
 
-- Run the canonical model check with the project's pinned C4Spec CLI:
-  `npx --yes @slowickip/c4spec@0.1.0-alpha.4 validate --model-dir <path>` (or
-  the project's installed `c4spec validate`), which runs both pinned LikeC4
+- Run the canonical model check with the C4Spec CLI:
+  `c4spec validate --model-dir <path>` (or `npx --yes @slowickip/c4spec@latest validate --model-dir <path>`,
+  or your project's pinned `@slowickip/c4spec@<version>`), which runs both pinned LikeC4
   compilation and C4Spec's advisory checks without Python. In a skills-only
   setup without the CLI, run the project's pinned `likec4 validate <path>`
   (compile-only). Pass `--project <project-id>` when selecting among multiple

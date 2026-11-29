@@ -3,7 +3,7 @@
 
 Canonical validation lives in the `@slowickip/c4spec` TypeScript CLI (`c4spec validate`),
 which runs without Python or `jsonschema`. This helper is kept in maintenance/deprecation
-mode for existing skills-only and LikeC4 1.60.0 record checks; new advisory rules are
+mode for legacy skills-only and offline record checks; new advisory rules are
 implemented only in the CLI.
 """
 from __future__ import annotations
