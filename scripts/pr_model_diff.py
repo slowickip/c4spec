@@ -31,10 +31,15 @@ EDGE_STYLE = re.compile(rf"(?m)^ +linkStyle (\d+(?:,\d+)*) (stroke:{HEX}(?:,stro
 MERMAID_FENCE = re.compile(r"^(`{3,})mermaid\n(.*?)^\1\n", re.MULTILINE | re.DOTALL)
 
 
+COLLAPSED_LABEL = "[...]"
+
+
 @dataclass(frozen=True)
 class Diagram:
     mermaid: str
     view: dict
+    relations: dict[str, dict] | None = None
+    elements: dict[str, dict] | None = None
 
 
 def git(*args: str) -> bytes:
@@ -64,9 +69,18 @@ def diagrams(compiler: Path, model: Path, output: Path) -> dict[str, Diagram]:
     compile_model(compiler, model, "gen", "mermaid", "-o", str(output), ".")
     export = output / "computed.json"
     compile_model(compiler, model, "export", "json", "--skip-layout", "-o", str(export), ".")
-    views = select_project(json.loads(export.read_text(encoding="utf-8")))["views"]
+    project = select_project(json.loads(export.read_text(encoding="utf-8")))
+    views = project["views"]
+    deployments = project.get("deployments") or {}
+    relations = {**project.get("relations", {}), **deployments.get("relations", {})}
+    elements = {**project.get("elements", {}), **deployments.get("elements", {})}
     return {
-        path.stem: Diagram(path.read_text(encoding="utf-8").strip(), views[path.stem])
+        path.stem: Diagram(
+            path.read_text(encoding="utf-8").strip(),
+            views[path.stem],
+            relations=relations,
+            elements=elements,
+        )
         for path in sorted(output.rglob("*.mmd"))
     }
 
@@ -150,6 +164,136 @@ def whole_view_change(diagram: Diagram, view_id: str, title: str, *, added: bool
     return f"{indicator} **{label} · {title}**\n\n" + mermaid_block(diagram.mermaid)
 
 
+def _endpoint_ref(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        for key in ("model", "deployment", "id"):
+            item = value.get(key)
+            if isinstance(item, str):
+                return item
+    return ""
+
+
+def _element_title(element_id: str, elements: dict[str, dict] | None) -> str:
+    if elements and isinstance(elements.get(element_id), dict):
+        title = elements[element_id].get("title")
+        if isinstance(title, str) and title.strip():
+            return title.strip()
+    return element_id
+
+
+def _resolve_edge_relations(edge: dict, diagram: Diagram | None) -> list[dict] | None:
+    raw_ids = edge.get("relations")
+    if not isinstance(raw_ids, list) or not raw_ids or diagram is None or diagram.relations is None:
+        return None
+    resolved = []
+    for raw_id in raw_ids:
+        rel = diagram.relations.get(str(raw_id))
+        if not isinstance(rel, dict):
+            return None
+        source = _endpoint_ref(rel.get("source"))
+        target = _endpoint_ref(rel.get("target"))
+        title = rel.get("title").strip() if isinstance(rel.get("title"), str) else ""
+        resolved.append({
+            "key": (source, target, title),
+            "source": source,
+            "target": target,
+            "title": title,
+            "source_title": _element_title(source, diagram.elements),
+            "target_title": _element_title(target, diagram.elements),
+        })
+    return resolved
+
+
+def _diff_underlying_relations(before_rels: list[dict], after_rels: list[dict]):
+    remaining = list(after_rels)
+    unchanged: list[dict] = []
+    removed: list[dict] = []
+    for rel in before_rels:
+        match = next((idx for idx, candidate in enumerate(remaining) if candidate["key"] == rel["key"]), None)
+        if match is not None:
+            unchanged.append(remaining.pop(match))
+        else:
+            removed.append(rel)
+    return unchanged, removed, remaining
+
+
+def _duplicate_relation_titles(rels: list[dict]) -> set[str]:
+    counts: dict[str, int] = {}
+    for rel in rels:
+        title = rel["title"]
+        if title:
+            counts[title] = counts.get(title, 0) + 1
+    return {title for title, count in counts.items() if count > 1}
+
+
+def _format_underlying_label(rel: dict, edge_source: str, edge_target: str, duplicates: set[str]) -> str:
+    title = rel["title"]
+    if not title:
+        return f"{rel['source_title']} → {rel['target_title']}"
+    if title not in duplicates:
+        return title
+    if rel["source"] != edge_source and rel["target"] == edge_target:
+        return f"{rel['source_title']}: {title}"
+    if rel["target"] != edge_target and rel["source"] == edge_source:
+        return f"{rel['target_title']}: {title}"
+    return f"{rel['source_title']} → {rel['target_title']}: {title}"
+
+
+def _expand_collapsed_pair(old_edge: dict, new_edge: dict, before: Diagram, after: Diagram) -> list[dict] | None:
+    before_rels = _resolve_edge_relations(old_edge, before)
+    after_rels = _resolve_edge_relations(new_edge, after)
+    if before_rels is None or after_rels is None:
+        return None
+    unchanged, removed, added = _diff_underlying_relations(before_rels, after_rels)
+    if not removed and not added:
+        return [{**new_edge, "state": "unchanged"}]
+    duplicates = _duplicate_relation_titles([*unchanged, *removed, *added])
+    expanded: list[dict] = []
+    if len(unchanged) == 1:
+        expanded.append({
+            **new_edge,
+            "state": "unchanged",
+            "label": _format_underlying_label(unchanged[0], new_edge["source"], new_edge["target"], duplicates),
+        })
+    elif len(unchanged) > 1:
+        expanded.append({**new_edge, "state": "unchanged", "label": COLLAPSED_LABEL})
+    for rel in removed:
+        expanded.append({
+            **old_edge,
+            "state": "removed",
+            "label": _format_underlying_label(rel, old_edge["source"], old_edge["target"], duplicates),
+        })
+    for rel in added:
+        expanded.append({
+            **new_edge,
+            "state": "added",
+            "label": _format_underlying_label(rel, new_edge["source"], new_edge["target"], duplicates),
+        })
+    return expanded
+
+
+def _has_collapsed_edge_change(before: Diagram, after: Diagram) -> bool:
+    if before.view.get("_type") != "element" or after.view.get("_type") != "element":
+        return False
+
+    def collapsed_keys(diagram: Diagram) -> dict[tuple[str, str], list[tuple[str, str, str]]]:
+        grouped: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
+        for edge in diagram.view.get("edges", []):
+            if edge.get("label") != COLLAPSED_LABEL:
+                continue
+            rels = _resolve_edge_relations(edge, diagram)
+            if rels is None:
+                continue
+            grouped.setdefault((edge["source"], edge["target"]), []).extend(r["key"] for r in rels)
+        for keys in grouped.values():
+            keys.sort()
+        return grouped
+
+    return collapsed_keys(before) != collapsed_keys(after)
+
+
 def diagram_overlay(before: Diagram, after: Diagram, view_id: str, title: str) -> Overlay:
     def visible_graph(diagram: Diagram) -> dict[str, list[dict]]:
         # LikeC4's Mermaid export omits descriptions from nodes and edges.
@@ -157,22 +301,56 @@ def diagram_overlay(before: Diagram, after: Diagram, view_id: str, title: str) -
                       for item in diagram.view[key]] for key in ("nodes", "edges")}
 
     old_view = visible_graph(before)
-    overlay = build_view_overlay(old_view, visible_graph(after), view_id, title)
+    overlay = build_view_overlay(old_view, visible_graph(after), view_id, title, allow_unchanged=True)
     if overlay.counts["nodes"]["modified"]:
         raise UnsupportedFixture("The overlay cannot show both versions of a modified node")
 
     old_edges = {edge["id"]: edge for edge in old_view["edges"]}
     edges = []
     for edge in overlay.edges:
+        if edge["state"] == "unchanged":
+            old = old_edges.get(edge.get("asis_id"))
+            if old is not None and edge.get("label") == COLLAPSED_LABEL:
+                expanded = _expand_collapsed_pair(old, edge, before, after)
+                if expanded is not None:
+                    edges.extend(expanded)
+                    continue
+            edges.append(edge)
+            continue
+        if edge["state"] == "added" and edge.get("label") == COLLAPSED_LABEL:
+            rels = _resolve_edge_relations(edge, after)
+            if rels is not None:
+                duplicates = _duplicate_relation_titles(rels)
+                edges.extend(
+                    {**edge, "label": _format_underlying_label(rel, edge["source"], edge["target"], duplicates)}
+                    for rel in rels
+                )
+                continue
+        if edge["state"] == "removed" and edge.get("label") == COLLAPSED_LABEL:
+            rels = _resolve_edge_relations(edge, before)
+            if rels is not None:
+                duplicates = _duplicate_relation_titles(rels)
+                edges.extend(
+                    {**edge, "label": _format_underlying_label(rel, edge["source"], edge["target"], duplicates)}
+                    for rel in rels
+                )
+                continue
         if edge["state"] != "modified":
             edges.append(edge)
             continue
         old = old_edges[edge["asis_id"]]
-        if old.get("label") == edge.get("label") or any(
-            old.get(key) != edge.get(key) for key in ("parent", "line", "head", "tail", "color")
-        ):
+        if any(old.get(key) != edge.get(key) for key in ("parent", "line", "head", "tail", "color")):
+            raise UnsupportedFixture("The overlay cannot show both styles of a modified relationship")
+        if old.get("label") == COLLAPSED_LABEL or edge.get("label") == COLLAPSED_LABEL:
+            expanded = _expand_collapsed_pair(old, edge, before, after)
+            if expanded is not None:
+                edges.extend(expanded)
+                continue
+        if old.get("label") == edge.get("label"):
             raise UnsupportedFixture("The overlay cannot show both styles of a modified relationship")
         edges.extend(({**old, "state": "removed"}, {**edge, "state": "added"}))
+    if not any(item["state"] != "unchanged" for item in (*overlay.nodes, *edges)):
+        raise UnsupportedFixture(f"{view_id}: no visible change to overlay")
     if len(edges) > MAX_EDGES:
         raise UnsupportedFixture("The relationship labels exceed the inline edge bound")
     # Keep the semantic counts from the match. The red/green pair is a display
@@ -185,7 +363,7 @@ def diagram_change(before: Diagram | None, after: Diagram | None, view_id: str, 
         return whole_view_change(after, view_id, title, added=True)
     if after is None:
         return whole_view_change(before, view_id, title, added=False)
-    if before.mermaid == after.mermaid:
+    if before.mermaid == after.mermaid and not _has_collapsed_edge_change(before, after):
         return ""
     if (before.view.get("_type") == after.view.get("_type") == "element" and
             before.view.get("title") == after.view.get("title") and

@@ -31,6 +31,17 @@ interface ViewRecord {
 interface DiagramSnapshot {
   mermaid: string;
   view: ViewRecord;
+  relations?: Record<string, Record<string, unknown>>;
+  elements?: Record<string, Record<string, unknown>>;
+}
+
+interface UnderlyingRelation {
+  key: string;
+  source: string;
+  target: string;
+  title: string;
+  sourceTitle: string;
+  targetTitle: string;
 }
 
 interface OverlayNode extends Record<string, unknown> {
@@ -253,11 +264,17 @@ function classifyView(asis: ViewRecord, tobe: ViewRecord): [OverlayNode[], Overl
   return [nodes, edges, counts];
 }
 
-function buildViewOverlay(asis: ViewRecord, tobe: ViewRecord, viewId: string, title: string): Overlay {
+function buildViewOverlay(
+  asis: ViewRecord,
+  tobe: ViewRecord,
+  viewId: string,
+  title: string,
+  allowUnchanged = false,
+): Overlay {
   const [nodes, edges, counts] = classifyView(asis, tobe);
   const changed = counts.nodes.added + counts.nodes.removed + counts.nodes.modified +
     counts.edges.added + counts.edges.removed + counts.edges.modified;
-  if (!changed) throw new UnsupportedOverlay(`${viewId}: no visible change to overlay`);
+  if (!changed && !allowUnchanged) throw new UnsupportedOverlay(`${viewId}: no visible change to overlay`);
   if (nodes.length > MAX_NODES || edges.length > MAX_EDGES) {
     throw new UnsupportedOverlay(`${viewId}: exceeds inline node/edge bound`);
   }
@@ -435,20 +452,212 @@ function visibleGraph(view: ViewRecord): ViewRecord {
   return { ...view, nodes: view.nodes.map(stripDesc), edges: view.edges.map(stripDesc) };
 }
 
+const COLLAPSED_LABEL = '[...]';
+
+function endpointRef(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (isObject(value)) {
+    if (typeof value.model === 'string') return value.model;
+    if (typeof value.deployment === 'string') return value.deployment;
+    if (typeof value.id === 'string') return value.id;
+  }
+  return '';
+}
+
+function elementTitle(id: string, elements?: Record<string, Record<string, unknown>>): string {
+  const title = elements?.[id]?.title;
+  return typeof title === 'string' && title.trim() ? title.trim() : id;
+}
+
+function resolveEdgeRelations(
+  edge: Record<string, unknown>,
+  snapshot?: DiagramSnapshot,
+): UnderlyingRelation[] | undefined {
+  if (!Array.isArray(edge.relations) || !edge.relations.length || !snapshot?.relations) return undefined;
+  const resolved: UnderlyingRelation[] = [];
+  for (const rawId of edge.relations) {
+    const rel = snapshot.relations[String(rawId)];
+    if (!rel) return undefined;
+    const source = endpointRef(rel.source);
+    const target = endpointRef(rel.target);
+    const title = typeof rel.title === 'string' ? rel.title.trim() : '';
+    resolved.push({
+      key: JSON.stringify([source, target, title]),
+      source,
+      target,
+      title,
+      sourceTitle: elementTitle(source, snapshot.elements),
+      targetTitle: elementTitle(target, snapshot.elements),
+    });
+  }
+  return resolved;
+}
+
+function diffUnderlyingRelations(beforeRels: UnderlyingRelation[], afterRels: UnderlyingRelation[]) {
+  const remaining = [...afterRels];
+  const unchanged: UnderlyingRelation[] = [];
+  const removed: UnderlyingRelation[] = [];
+  for (const rel of beforeRels) {
+    const idx = remaining.findIndex(candidate => candidate.key === rel.key);
+    if (idx !== -1) {
+      unchanged.push(remaining[idx]);
+      remaining.splice(idx, 1);
+    } else {
+      removed.push(rel);
+    }
+  }
+  return { unchanged, removed, added: remaining };
+}
+
+function duplicateRelationTitles(rels: UnderlyingRelation[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const rel of rels) {
+    if (!rel.title) continue;
+    counts.set(rel.title, (counts.get(rel.title) ?? 0) + 1);
+  }
+  return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([title]) => title));
+}
+
+function formatUnderlyingLabel(
+  rel: UnderlyingRelation,
+  edgeSource: string,
+  edgeTarget: string,
+  duplicates: Set<string>,
+): string {
+  if (!rel.title) return `${rel.sourceTitle} → ${rel.targetTitle}`;
+  if (!duplicates.has(rel.title)) return rel.title;
+  if (rel.source !== edgeSource && rel.target === edgeTarget) return `${rel.sourceTitle}: ${rel.title}`;
+  if (rel.target !== edgeTarget && rel.source === edgeSource) return `${rel.targetTitle}: ${rel.title}`;
+  return `${rel.sourceTitle} → ${rel.targetTitle}: ${rel.title}`;
+}
+
+function expandCollapsedPair(
+  oldEdge: Record<string, unknown>,
+  newEdge: OverlayEdge,
+  before: DiagramSnapshot,
+  after: DiagramSnapshot,
+): OverlayEdge[] | undefined {
+  const beforeRels = resolveEdgeRelations(oldEdge, before);
+  const afterRels = resolveEdgeRelations(newEdge, after);
+  if (!beforeRels || !afterRels) return undefined;
+  const { unchanged, removed, added } = diffUnderlyingRelations(beforeRels, afterRels);
+  if (!removed.length && !added.length) {
+    return [{ ...newEdge, state: 'unchanged' }];
+  }
+  const duplicates = duplicateRelationTitles([...unchanged, ...removed, ...added]);
+  const out: OverlayEdge[] = [];
+  if (unchanged.length === 1) {
+    out.push({
+      ...newEdge,
+      state: 'unchanged',
+      label: formatUnderlyingLabel(unchanged[0], newEdge.source, newEdge.target, duplicates),
+    });
+  } else if (unchanged.length > 1) {
+    out.push({ ...newEdge, state: 'unchanged', label: COLLAPSED_LABEL });
+  }
+  const oldSource = String(oldEdge.source);
+  const oldTarget = String(oldEdge.target);
+  for (const rel of removed) {
+    out.push({
+      ...oldEdge,
+      id: String(oldEdge.id),
+      source: oldSource,
+      target: oldTarget,
+      state: 'removed',
+      label: formatUnderlyingLabel(rel, oldSource, oldTarget, duplicates),
+    });
+  }
+  for (const rel of added) {
+    out.push({
+      ...newEdge,
+      state: 'added',
+      label: formatUnderlyingLabel(rel, newEdge.source, newEdge.target, duplicates),
+    });
+  }
+  return out;
+}
+
+function hasCollapsedEdgeChange(before: DiagramSnapshot, after: DiagramSnapshot): boolean {
+  if (before.view._type !== 'element' || after.view._type !== 'element') return false;
+  const collapsedKeys = (snap: DiagramSnapshot) => {
+    const map = new Map<string, string[]>();
+    for (const edge of snap.view.edges) {
+      if (edge.label !== COLLAPSED_LABEL) continue;
+      const rels = resolveEdgeRelations(edge, snap);
+      if (!rels) continue;
+      const key = `${String(edge.source)}\0${String(edge.target)}`;
+      const list = map.get(key) ?? [];
+      list.push(...rels.map(r => r.key));
+      map.set(key, list);
+    }
+    for (const list of map.values()) list.sort();
+    return map;
+  };
+  const left = collapsedKeys(before);
+  const right = collapsedKeys(after);
+  if (left.size !== right.size) return true;
+  for (const [key, lvals] of left) {
+    const rvals = right.get(key);
+    if (!rvals || rvals.length !== lvals.length || lvals.some((v, i) => v !== rvals[i])) return true;
+  }
+  return false;
+}
+
 function buildModifiedOverlay(before: DiagramSnapshot, after: DiagramSnapshot, viewId: string, title: string): Overlay {
   const oldView = visibleGraph(before.view);
-  const overlay = buildViewOverlay(oldView, visibleGraph(after.view), viewId, title);
+  const overlay = buildViewOverlay(oldView, visibleGraph(after.view), viewId, title, true);
   if (overlay.counts.nodes.modified) throw new UnsupportedOverlay('Cannot overlay modified node properties');
   const oldEdges = new Map(oldView.edges.map(e => [String(e.id), e]));
   const edges: OverlayEdge[] = [];
   for (const edge of overlay.edges) {
+    if (edge.state === 'unchanged') {
+      const old = edge.asisId ? oldEdges.get(edge.asisId) : undefined;
+      if (old && edge.label === COLLAPSED_LABEL) {
+        const expanded = expandCollapsedPair(old, edge, before, after);
+        if (expanded) {
+          edges.push(...expanded);
+          continue;
+        }
+      }
+      edges.push(edge);
+      continue;
+    }
+    if (edge.state === 'added' && edge.label === COLLAPSED_LABEL) {
+      const rels = resolveEdgeRelations(edge, after);
+      if (rels) {
+        const duplicates = duplicateRelationTitles(rels);
+        for (const rel of rels) {
+          edges.push({ ...edge, label: formatUnderlyingLabel(rel, edge.source, edge.target, duplicates) });
+        }
+        continue;
+      }
+    }
+    if (edge.state === 'removed' && edge.label === COLLAPSED_LABEL) {
+      const rels = resolveEdgeRelations(edge, before);
+      if (rels) {
+        const duplicates = duplicateRelationTitles(rels);
+        for (const rel of rels) {
+          edges.push({ ...edge, label: formatUnderlyingLabel(rel, edge.source, edge.target, duplicates) });
+        }
+        continue;
+      }
+    }
     if (edge.state !== 'modified') {
       edges.push(edge);
       continue;
     }
     const old = edge.asisId ? oldEdges.get(edge.asisId) : undefined;
-    if (!old || old.label === edge.label ||
-        ['parent', 'line', 'head', 'tail', 'color'].some(k => old[k] !== edge[k])) {
+    if (!old || ['parent', 'line', 'head', 'tail', 'color'].some(k => old[k] !== edge[k])) {
+      throw new UnsupportedOverlay('Cannot overlay non-label edge modification');
+    }
+    if (old.label === COLLAPSED_LABEL || edge.label === COLLAPSED_LABEL) {
+      const expanded = expandCollapsedPair(old, edge, before, after);
+      if (expanded) {
+        edges.push(...expanded);
+        continue;
+      }
+    }
+    if (old.label === edge.label) {
       throw new UnsupportedOverlay('Cannot overlay non-label edge modification');
     }
     edges.push(
@@ -456,6 +665,9 @@ function buildModifiedOverlay(before: DiagramSnapshot, after: DiagramSnapshot, v
       { ...edge, state: 'added' },
     );
   }
+  const hasVisibleChange = overlay.nodes.some(n => n.state !== 'unchanged') ||
+    edges.some(e => e.state !== 'unchanged');
+  if (!hasVisibleChange) throw new UnsupportedOverlay(`${viewId}: no visible change to overlay`);
   if (edges.length > MAX_EDGES) throw new UnsupportedOverlay('Modified edge pairs exceed inline bound');
   return { ...overlay, edges };
 }
@@ -512,7 +724,7 @@ function renderSingleChange(
     };
   }
 
-  if (!before || !after || before.mermaid === after.mermaid) return undefined;
+  if (!before || !after || (before.mermaid === after.mermaid && !hasCollapsedEdgeChange(before, after))) return undefined;
 
   if (before.view._type === 'element' && after.view._type === 'element' &&
       before.view.title === after.view.title &&
@@ -545,6 +757,14 @@ function collectDiagramMap(dir: string, output: string, project?: string): Map<s
   likec4(dir, ['gen', 'mermaid', '-o', output, '.']);
   const computed: ComputedModel = exportModel(dir, join(output, 'computed.json'), project);
   const views = computed.views;
+  const relations: Record<string, Record<string, unknown>> = {
+    ...computed.relations,
+    ...(computed.deployments?.relations ?? {}),
+  };
+  const elements: Record<string, Record<string, unknown>> = {
+    ...computed.elements,
+    ...(computed.deployments?.elements ?? {}),
+  };
   const result = new Map<string, DiagramSnapshot>();
 
   const walk = (folder: string) => {
@@ -563,7 +783,7 @@ function collectDiagramMap(dir: string, output: string, project?: string): Map<s
           nodes: Array.isArray(rawView.nodes) ? rawView.nodes.filter(isObject) : [],
           edges: Array.isArray(rawView.edges) ? rawView.edges.filter(isObject) : [],
         };
-        result.set(stem, { mermaid: readFileSync(full, 'utf8').trim(), view });
+        result.set(stem, { mermaid: readFileSync(full, 'utf8').trim(), view, relations, elements });
       }
     }
   };

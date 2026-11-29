@@ -259,3 +259,48 @@ class PullRequestModelDiffTests(unittest.TestCase):
         self.assertNotIn("stroke:#f85149", note)
         self.assertEqual(self.model.read_text(), MODEL + PROPOSAL)
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_collapsed_aggregated_edges_expand_exact_removed_and_added_relations(self):
+        def make_model(rels: list[str]) -> str:
+            body = "\n".join(f"  {rel}" for rel in rels)
+            return (
+                "specification {\n  element system\n  element container\n}\n"
+                "model {\n"
+                "  app = system 'App' {\n"
+                "    api = container 'API'\n"
+                "    worker = container 'Worker'\n"
+                "    review = container 'Reviewer'\n"
+                "  }\n"
+                "  git = system 'Git'\n"
+                f"{body}\n"
+                "}\n"
+                "views {\n  view index {\n    title 'Context'\n    include app, git\n  }\n}\n"
+            )
+
+        self.model.write_text(make_model([
+            "app.api -> git 'Reads revisions'",
+            "app.worker -> git 'Syncs tags'",
+            "app.review -> git 'Renders snapshots'",
+        ]))
+        c3 = self.commit()
+        self.model.write_text(make_model([
+            "app.api -> git 'Reads revisions'",
+            "app.worker -> git 'Syncs tags'",
+        ]))
+        c2 = self.commit()
+        self.model.write_text(make_model([
+            "app.api -> git 'Reads revisions'",
+        ]))
+        c1 = self.commit()
+
+        note32 = self.generate(c3, c2)
+        self.assertIn('|"− Renders snapshots"|', note32)
+        self.assertIn('|"[...]"|', note32)
+        self.assertNotIn('|"− [...]"|', note32)
+        self.assertNotIn('|"+ ', note32)
+
+        note21 = self.generate(c2, c1)
+        self.assertIn('|"Reads revisions"|', note21)
+        self.assertIn('|"− Syncs tags"|', note21)
+        self.assertNotIn('|"− [...]"|', note21)
+        self.assertNotIn('|"+ Reads revisions"|', note21)

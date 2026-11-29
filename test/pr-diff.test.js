@@ -211,6 +211,99 @@ views {
   assert.equal(existsSync(join(outZero, 'diagrams.md')), false);
 });
 
+test('c4spec pr-diff expands collapsed [...] edges to exact added and removed relations', () => {
+  const temp = mkdtempSync(join(tmpdir(), 'c4spec-pr-diff-collapsed-'));
+  const root = join(temp, 'repo');
+  mkdirSync(join(root, 'architecture'), { recursive: true });
+  run('git', ['init', '-qb', 'main'], root);
+  run('git', ['config', 'user.email', 'test@example.com'], root);
+  run('git', ['config', 'user.name', 'Test'], root);
+
+  const modelFile = join(root, 'architecture', 'model.c4');
+  const makeModel = (rels) => `specification {
+  element system { notation 'System' }
+  element container { notation 'Container' }
+}
+model {
+  app = system 'App' {
+    api = container 'API' { technology 'Node.js' }
+    worker = container 'Worker' { technology 'Node.js' }
+    review = container 'Reviewer' { technology 'GitHub Actions' }
+  }
+  git = system 'Git'
+${rels.map(r => `  ${r}`).join('\n')}
+}
+views {
+  view index {
+    title 'L1 — App context'
+    include app, git
+  }
+}
+`;
+
+  writeFileSync(modelFile, makeModel([
+    "app.api -> git 'Reads revisions'",
+    "app.worker -> git 'Syncs tags'",
+    "app.review -> git 'Renders snapshots'",
+  ]));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Three aggregated relations'], root);
+  const c3 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  // 3 -> 2 (still [...] on both sides)
+  writeFileSync(modelFile, makeModel([
+    "app.api -> git 'Reads revisions'",
+    "app.worker -> git 'Syncs tags'",
+  ]));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Remove third relation'], root);
+  const c2 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  // 2 -> 1 ([...] collapses to single label)
+  writeFileSync(modelFile, makeModel([
+    "app.api -> git 'Reads revisions'",
+  ]));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Remove second relation'], root);
+  const c1 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  // 1 -> 2 (single label expands back into [...])
+  writeFileSync(modelFile, makeModel([
+    "app.api -> git 'Reads revisions'",
+    "app.worker -> git 'Pushes status'",
+  ]));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Add new relation'], root);
+  const c2Added = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  // Check 3 -> 2
+  const out32 = join(temp, 'out-32');
+  run(process.execPath, [bin, 'pr-diff', '--base', c3, '--head', c2, '--out', out32], root);
+  const note32 = readFileSync(join(out32, 'comment.md'), 'utf8');
+  assert.match(note32, /\|"− Renders snapshots"\|/);
+  assert.match(note32, /\|"\[\.\.\.\]"\|/);
+  assert.doesNotMatch(note32, /\|"− \[\.\.\.\]"\|/);
+  assert.doesNotMatch(note32, /\|"\+ /);
+
+  // Check 2 -> 1
+  const out21 = join(temp, 'out-21');
+  run(process.execPath, [bin, 'pr-diff', '--base', c2, '--head', c1, '--out', out21], root);
+  const note21 = readFileSync(join(out21, 'comment.md'), 'utf8');
+  assert.match(note21, /\|"Reads revisions"\|/);
+  assert.match(note21, /\|"− Syncs tags"\|/);
+  assert.doesNotMatch(note21, /\|"− \[\.\.\.\]"\|/);
+  assert.doesNotMatch(note21, /\|"\+ Reads revisions"\|/);
+
+  // Check 1 -> 2
+  const out12 = join(temp, 'out-12');
+  run(process.execPath, [bin, 'pr-diff', '--base', c1, '--head', c2Added, '--out', out12], root);
+  const note12 = readFileSync(join(out12, 'comment.md'), 'utf8');
+  assert.match(note12, /\|"Reads revisions"\|/);
+  assert.match(note12, /\|"\+ Pushes status"\|/);
+  assert.doesNotMatch(note12, /\|"\+ \[\.\.\.\]"\|/);
+  assert.doesNotMatch(note12, /\|"− Reads revisions"\|/);
+});
+
 test('reusable PR diagram review workflow preserves read-only prepare and write-only publish split', () => {
   const workflow = readFileSync(join(repoRoot, '.github', 'workflows', 'pr-diagram-review.yml'), 'utf8');
   assert.match(workflow, /workflow_call:/);
