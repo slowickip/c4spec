@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- [#29](https://github.com/slowickip/c4spec/pull/29) [`bf89faf`](https://github.com/slowickip/c4spec/commit/bf89fafc5bd2b14e6d7bdd22afe10934443ab71c) Thanks [@slowickip](https://github.com/slowickip)! - Make `c4spec validate` advisory thresholds configurable via `.c4spec.json` and CLI flags (`--config`, `--view-warning`, `--max-dynamic-steps`, `--max-label-words`, `--max-project-dynamic-steps`), add per-code advisory severity overrides (`warning`/`info`/`off`) with required review reasons, and report effective limits and active overrides in JSON and human output.
+
 ## 0.1.0-alpha.6
 
 ### Patch Changes
