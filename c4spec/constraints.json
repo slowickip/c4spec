@@ -94,6 +94,17 @@
       "verificationRefs": [
         "test/pr-diff.test.js"
       ]
+    },
+    {
+      "id": "configurable-validate-limits-and-audited-overrides",
+      "statement": "c4spec validate MUST keep default advisory thresholds and warning severities unchanged when unconfigured, allow configuring numeric thresholds via .c4spec.json or CLI flags, require a non-empty reason for per-code advisory overrides (info/off), reject overrides of error codes or unknown keys with exit code 2, and echo effective limits and rule overrides with reasons in JSON output.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js",
+        "test/cli.test.js"
+      ]
     }
   ]
 }

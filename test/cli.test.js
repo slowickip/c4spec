@@ -684,3 +684,191 @@ ${excludeInfra ? '    exclude * where tag is #infrastructure' : ''}
   assert.equal(leaks.length, 2);
   assert.ok(leaks.every(item => item.view === 'containers'));
 });
+
+test('validate supports .c4spec.json, CLI limit flags, precedence, and audited rule overrides (#28)', t => {
+  const root = setup(t);
+  const arch = join(root, 'architecture');
+  mkdirSync(arch, { recursive: true });
+  const modelFile = join(arch, 'model.c4');
+
+  const dynamicViews = Array.from({ length: 16 }, (_, v) => {
+    const steps = Array.from({ length: 10 }, (_, s) =>
+      s % 2 === 0
+        ? `    orders.api -> orders.worker 'Dispatch order step ${s}'`
+        : `    orders.worker -> orders.api 'Confirm step ${s}'`,
+    ).join('\n');
+    return `  dynamic view flow${v} {\n    title 'Flows / Use case ${v}'\n${steps}\n  }`;
+  }).join('\n');
+
+  writeFileSync(modelFile, `specification {
+  element system { notation 'System' }
+  element app { notation 'Application' }
+  element worker { notation 'Worker' }
+}
+model {
+  orders = system 'Orders' {
+    description 'Processes customer orders.'
+    api = app 'Order API' { technology 'TypeScript'; description 'Receives order requests.' }
+    worker = worker 'Order worker' { technology 'TypeScript'; description 'Executes workflow steps.' }
+    api -> worker 'Dispatches work'
+    worker -> api 'Reports status'
+  }
+}
+views {
+  view context {
+    title 'L1 — Orders context'
+    include orders
+  }
+  view containers of orders {
+    title 'L2 — Orders containers'
+    include orders.api, orders.worker
+  }
+${dynamicViews}
+}
+`);
+
+  // 1. Default run with no config preserves existing behavior and reports effective default limits
+  const defaults = cli(root, ['validate']);
+  assert.equal(defaults.valid, true);
+  assert.equal(defaults.records.configFile, null);
+  assert.deepEqual(defaults.records.limits, {
+    viewWarning: 12,
+    maxDynamicSteps: 15,
+    maxLabelWords: 10,
+    maxProjectDynamicSteps: 150,
+  });
+  assert.deepEqual(defaults.records.ruleOverrides, []);
+  assert.equal(defaults.records.warnings, 1);
+  assert.equal(defaults.records.infos, 0);
+  assert.equal(defaults.records.suppressed, 0);
+  assert.equal(defaults.records.findings[0].code, 'high_total_dynamic_steps');
+
+  // 2. CLI limit flags override defaults and are reported in JSON output
+  const viaFlags = cli(root, [
+    'validate',
+    '--view-warning', '20',
+    '--max-dynamic-steps', '18',
+    '--max-label-words', '12',
+    '--max-project-dynamic-steps', '200',
+  ]);
+  assert.equal(viaFlags.valid, true);
+  assert.equal(viaFlags.records.warnings, 0);
+  assert.deepEqual(viaFlags.records.limits, {
+    viewWarning: 20,
+    maxDynamicSteps: 18,
+    maxLabelWords: 12,
+    maxProjectDynamicSteps: 200,
+  });
+
+  // 3. Project-root .c4spec.json auto-discovery raises limit without changing CI flags
+  const rootConfig = join(root, '.c4spec.json');
+  writeFileSync(rootConfig, JSON.stringify({
+    schemaVersion: 1,
+    validate: {
+      limits: { maxProjectDynamicSteps: 250 },
+    },
+  }, null, 2));
+  const viaRootConfig = cli(root, ['validate']);
+  assert.equal(viaRootConfig.valid, true);
+  assert.equal(viaRootConfig.records.warnings, 0);
+  assert.equal(viaRootConfig.records.configFile, '.c4spec.json');
+  assert.equal(viaRootConfig.records.limits.maxProjectDynamicSteps, 250);
+
+  // CLI flags still override .c4spec.json limits
+  const cliOverridesConfig = cli(root, ['validate', '--max-project-dynamic-steps', '100']);
+  assert.equal(cliOverridesConfig.records.limits.maxProjectDynamicSteps, 100);
+  assert.equal(cliOverridesConfig.records.warnings, 1);
+
+  // --compile-only ignores auto-discovered .c4spec.json cleanly
+  assert.equal(cli(root, ['validate', '--compile-only']).valid, true);
+
+  // 4. Model-local architecture/.c4spec.json takes precedence over root .c4spec.json,
+  //    and supports per-code info/off overrides with required reason echoed in JSON & human output
+  const modelConfig = join(arch, '.c4spec.json');
+  writeFileSync(modelConfig, JSON.stringify({
+    validate: {
+      rules: {
+        high_total_dynamic_steps: {
+          severity: 'info',
+          reason: 'Order engine documents 16 requested use cases',
+        },
+      },
+    },
+  }, null, 2));
+  const viaModelInfo = cli(root, ['validate']);
+  assert.equal(viaModelInfo.valid, true);
+  assert.equal(viaModelInfo.records.configFile, 'architecture/.c4spec.json');
+  assert.equal(viaModelInfo.records.limits.maxProjectDynamicSteps, 150);
+  assert.equal(viaModelInfo.records.warnings, 0);
+  assert.equal(viaModelInfo.records.infos, 1);
+  assert.equal(viaModelInfo.records.suppressed, 0);
+  assert.equal(viaModelInfo.records.findings[0].severity, 'info');
+  assert.equal(viaModelInfo.records.findings[0].overrideReason, 'Order engine documents 16 requested use cases');
+  assert.deepEqual(viaModelInfo.records.ruleOverrides, [{
+    code: 'high_total_dynamic_steps',
+    severity: 'info',
+    reason: 'Order engine documents 16 requested use cases',
+    affectedCount: 1,
+  }]);
+
+  // Turn rule off and inspect both JSON and human-readable output
+  writeFileSync(modelConfig, JSON.stringify({
+    validate: {
+      rules: {
+        high_total_dynamic_steps: {
+          severity: 'off',
+          reason: 'Coverage is tracked per view instead of project total',
+        },
+      },
+    },
+  }, null, 2));
+  const viaModelOff = cli(root, ['validate']);
+  assert.equal(viaModelOff.valid, true);
+  assert.equal(viaModelOff.records.warnings, 0);
+  assert.equal(viaModelOff.records.infos, 0);
+  assert.equal(viaModelOff.records.suppressed, 1);
+  assert.deepEqual(viaModelOff.records.findings, []);
+  assert.deepEqual(viaModelOff.records.ruleOverrides, [{
+    code: 'high_total_dynamic_steps',
+    severity: 'off',
+    reason: 'Coverage is tracked per view instead of project total',
+    affectedCount: 1,
+  }]);
+  const humanOutput = run(process.execPath, [bin, 'validate'], root);
+  assert.match(humanOutput, /Config: architecture\/\.c4spec\.json/);
+  assert.match(humanOutput, /override: high_total_dynamic_steps -> off \(1 suppressed\) — Coverage is tracked per view instead of project total/);
+
+  // 5. Explicit --config selects a specific file
+  const customConfig = join(root, 'custom-c4spec.json');
+  writeFileSync(customConfig, JSON.stringify({
+    validate: { limits: { maxProjectDynamicSteps: 300 } },
+  }));
+  const viaExplicit = cli(root, ['validate', '--config', 'custom-c4spec.json']);
+  assert.equal(viaExplicit.records.configFile, 'custom-c4spec.json');
+  assert.equal(viaExplicit.records.limits.maxProjectDynamicSteps, 300);
+  assert.equal(viaExplicit.records.warnings, 0);
+
+  // 6. Invalid configs and CLI flags exit with status 2
+  const missingReason = join(root, 'bad-reason.json');
+  writeFileSync(missingReason, JSON.stringify({
+    validate: { rules: { high_total_dynamic_steps: { severity: 'off', reason: '   ' } } },
+  }));
+  assert.match(cli(root, ['validate', '--config', 'bad-reason.json'], 2).error, /non-empty string/);
+
+  const suppressError = join(root, 'bad-rule.json');
+  writeFileSync(suppressError, JSON.stringify({
+    validate: { rules: { dangling_relation: { severity: 'off', reason: 'not allowed' } } },
+  }));
+  assert.match(cli(root, ['validate', '--config', 'bad-rule.json'], 2).error, /not a configurable advisory code/);
+
+  const unknownKey = join(root, 'bad-key.json');
+  writeFileSync(unknownKey, JSON.stringify({
+    validate: { limits: { maxDynamicStep: 20 } },
+  }));
+  assert.match(cli(root, ['validate', '--config', 'bad-key.json'], 2).error, /unknown property "maxDynamicStep"/);
+
+  assert.match(cli(root, ['validate', '--max-project-dynamic-steps', '0'], 2).error, /positive integer/);
+  assert.match(cli(root, ['validate', '--view-warning', '-2'], 2).error, /positive integer/);
+  assert.match(cli(root, ['validate', '--max-label-words', 'abc'], 2).error, /positive integer/);
+  assert.match(cli(root, ['validate', '--compile-only', '--max-project-dynamic-steps', '200'], 2).error, /cannot be used/);
+});

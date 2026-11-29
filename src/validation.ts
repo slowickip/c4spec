@@ -8,7 +8,58 @@ import { errorMessage, InputError, isObject, packageRoot, readJson } from './pro
 import { evidenceFile } from './workspace.js';
 
 export type Phase = 'proposal' | 'completion';
-type Severity = 'error' | 'warning';
+export type Severity = 'error' | 'warning' | 'info';
+export type RuleSeverity = 'warning' | 'info' | 'off';
+
+export const ADVISORY_CODES = [
+  'missing_notation',
+  'missing_name',
+  'missing_responsibility',
+  'missing_technology',
+  'implementation_detail',
+  'unlabeled_relationship',
+  'verbose_label',
+  'unlabeled_deployment_relationship',
+  'large_view',
+  'duplicate_picker_prefix',
+  'infrastructure_in_structural_view',
+  'complex_dynamic_view',
+  'excessive_self_loops',
+  'high_total_dynamic_steps',
+  'l1_l2_continuity',
+  'non_structural_only_element',
+  'unreferenced_element',
+  'noop_predicate',
+] as const;
+
+export type AdvisoryCode = (typeof ADVISORY_CODES)[number];
+const advisoryCodeSet = new Set<string>(ADVISORY_CODES);
+
+export interface AdviseLimits {
+  viewWarning: number;
+  maxDynamicSteps: number;
+  maxLabelWords: number;
+  maxProjectDynamicSteps: number;
+}
+
+export const DEFAULT_ADVISE_LIMITS: AdviseLimits = {
+  viewWarning: 12,
+  maxDynamicSteps: 15,
+  maxLabelWords: 10,
+  maxProjectDynamicSteps: 150,
+};
+
+export interface RuleOverride {
+  severity: RuleSeverity;
+  reason: string;
+}
+
+export type RuleOverrides = Partial<Record<AdvisoryCode, RuleOverride>>;
+
+export interface AppliedRuleOverride extends RuleOverride {
+  code: AdvisoryCode;
+  affectedCount: number;
+}
 
 export interface Finding {
   severity: Severity;
@@ -17,6 +68,7 @@ export interface Finding {
   message: string;
   view?: string;
   hint?: string;
+  overrideReason?: string;
 }
 
 type EmitFinding = (
@@ -51,10 +103,12 @@ interface RecordOptions {
   change?: unknown;
   register?: unknown;
   phase: Phase;
-  viewWarning: number;
+  viewWarning?: number;
   maxDynamicSteps?: number;
   maxLabelWords?: number;
   maxProjectDynamicSteps?: number;
+  rules?: RuleOverrides;
+  configFile?: string | null;
   extraFindings?: Finding[];
 }
 
@@ -275,13 +329,6 @@ function adviseSpecification(model: ComputedModel, emit: EmitFinding) {
   }
 }
 
-interface AdviseLimits {
-  viewWarning: number;
-  maxDynamicSteps: number;
-  maxLabelWords: number;
-  maxProjectDynamicSteps: number;
-}
-
 function adviseModel(model: ComputedModel, limits: AdviseLimits, emit: EmitFinding) {
   adviseSpecification(model, emit);
 
@@ -358,8 +405,10 @@ function adviseModel(model: ComputedModel, limits: AdviseLimits, emit: EmitFindi
     const viewType = typeof view._type === 'string' ? view._type : 'element';
     const level = structuralViewLevel(view);
 
-    if ((Array.isArray(view.nodes) || isObject(view.nodes)) && Object.keys(view.nodes).length > limits.viewWarning) {
-      emit('warning', 'large_view', viewAt, 'Prefer a more focused view', { view: id });
+    const nodeCount = (Array.isArray(view.nodes) || isObject(view.nodes)) ? Object.keys(view.nodes).length : 0;
+    if (nodeCount > limits.viewWarning) {
+      emit('warning', 'large_view', viewAt,
+        `View has ${nodeCount} nodes (threshold ${limits.viewWarning}); prefer a more focused view`, { view: id });
     }
 
     // Picker folder/title duplication (e.g. "Reservations / Reservations — Approval")
@@ -504,13 +553,77 @@ function adviseModel(model: ComputedModel, limits: AdviseLimits, emit: EmitFindi
   }
 }
 
+function assertPositiveInt(value: number, name: string): number {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new InputError(`${name} must be a positive integer`);
+  }
+  return value;
+}
+
+function normalizeRules(rules?: RuleOverrides): RuleOverrides {
+  if (!rules) return {};
+  const normalized: RuleOverrides = {};
+  for (const [code, override] of Object.entries(rules)) {
+    if (override === undefined) continue;
+    if (!advisoryCodeSet.has(code)) {
+      throw new InputError(`"${code}" is not a configurable advisory code (errors cannot be overridden)`);
+    }
+    if (!['warning', 'info', 'off'].includes(override.severity)) {
+      throw new InputError(`Invalid severity "${String(override.severity)}" for rule "${code}"`);
+    }
+    if (typeof override.reason !== 'string' || !override.reason.trim()) {
+      throw new InputError(`Rule override for "${code}" requires a non-empty reason`);
+    }
+    normalized[code as AdvisoryCode] = {
+      severity: override.severity,
+      reason: override.reason.trim(),
+    };
+  }
+  return normalized;
+}
+
 export function validateRecords(model: ComputedModel, {
-  root, change, register, phase, viewWarning,
-  maxDynamicSteps = 15, maxLabelWords = 10, maxProjectDynamicSteps = 150, extraFindings = [],
+  root, change, register, phase,
+  viewWarning = DEFAULT_ADVISE_LIMITS.viewWarning,
+  maxDynamicSteps = DEFAULT_ADVISE_LIMITS.maxDynamicSteps,
+  maxLabelWords = DEFAULT_ADVISE_LIMITS.maxLabelWords,
+  maxProjectDynamicSteps = DEFAULT_ADVISE_LIMITS.maxProjectDynamicSteps,
+  rules,
+  configFile = null,
+  extraFindings = [],
 }: RecordOptions) {
+  const limits: AdviseLimits = {
+    viewWarning: assertPositiveInt(viewWarning, 'viewWarning'),
+    maxDynamicSteps: assertPositiveInt(maxDynamicSteps, 'maxDynamicSteps'),
+    maxLabelWords: assertPositiveInt(maxLabelWords, 'maxLabelWords'),
+    maxProjectDynamicSteps: assertPositiveInt(maxProjectDynamicSteps, 'maxProjectDynamicSteps'),
+  };
+  const normalizedRules = normalizeRules(rules);
   const findings: Finding[] = [];
+  const affectedCounts = new Map<AdvisoryCode, number>();
+  let suppressed = 0;
+
+  const pushFinding = (item: Finding) => {
+    if (item.severity === 'warning' && advisoryCodeSet.has(item.code)) {
+      const code = item.code as AdvisoryCode;
+      const override = normalizedRules[code];
+      if (override) {
+        affectedCounts.set(code, (affectedCounts.get(code) ?? 0) + 1);
+        if (override.severity === 'off') {
+          suppressed++;
+          return;
+        }
+        if (override.severity === 'info') {
+          findings.push({ ...item, severity: 'info', overrideReason: override.reason });
+          return;
+        }
+      }
+    }
+    findings.push(item);
+  };
+
   const emit: EmitFinding = (severity, code, location, message, extra) => {
-    findings.push({
+    pushFinding({
       severity, code, location, message,
       ...(extra?.view !== undefined ? { view: extra.view } : {}),
       ...(extra?.hint !== undefined ? { hint: extra.hint } : {}),
@@ -520,12 +633,34 @@ export function validateRecords(model: ComputedModel, {
   const registerValid = checkSchema(register, registerSchema, 'constraints', emit);
   if (changeValid && registerValid) {
     checkRecords(model, root, change ?? {}, register, phase, emit);
-    adviseModel(model, { viewWarning, maxDynamicSteps, maxLabelWords, maxProjectDynamicSteps }, emit);
-    for (const item of extraFindings) findings.push(item);
+    adviseModel(model, limits, emit);
+    for (const item of extraFindings) pushFinding(item);
   }
   const errors = findings.filter(item => item.severity === 'error').length;
+  const warnings = findings.filter(item => item.severity === 'warning').length;
+  const infos = findings.filter(item => item.severity === 'info').length;
+  const ruleOverrides: AppliedRuleOverride[] = Object.entries(normalizedRules)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([code, override]) => ({
+      code: code as AdvisoryCode,
+      severity: override!.severity,
+      reason: override!.reason,
+      affectedCount: affectedCounts.get(code as AdvisoryCode) ?? 0,
+    }));
   return {
-    schemaVersion: 1, valid: errors === 0, phase, errors, warnings: findings.length - errors,
-    findings, testsExecuted: false, runtimeVerified: false, implementationConformanceVerified: false,
+    schemaVersion: 1,
+    valid: errors === 0,
+    phase,
+    errors,
+    warnings,
+    infos,
+    suppressed,
+    limits,
+    configFile,
+    ruleOverrides,
+    findings,
+    testsExecuted: false,
+    runtimeVerified: false,
+    implementationConformanceVerified: false,
   };
 }

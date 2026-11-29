@@ -59,6 +59,64 @@ live directly in its own folder. The CLI also works independently of installed
 skills. See [distribution](skill-distribution.md) for other agents and
 skills-only installs.
 
+### Validation limits, CI gates, and rule overrides
+
+Teams that gate CI on zero advisory warnings should check both validity and
+warning count without hand-written per-code `jq` filters:
+
+```bash
+c4spec validate --json | jq -e '.valid and .records.warnings == 0'
+```
+
+Defaults stay unchanged when nothing is configured. Four advisory thresholds
+can be tuned per project in `.c4spec.json` or overridden per invocation with
+CLI flags:
+
+| Advisory code | Default | `.c4spec.json` key (`validate.limits`) | CLI flag |
+| --- | --- | --- | --- |
+| `large_view` | `12` nodes | `viewWarning` | `--view-warning <n>` |
+| `complex_dynamic_view` | `15` steps | `maxDynamicSteps` | `--max-dynamic-steps <n>` |
+| `verbose_label` | `10` words | `maxLabelWords` | `--max-label-words <n>` |
+| `high_total_dynamic_steps` | `150` steps | `maxProjectDynamicSteps` | `--max-project-dynamic-steps <n>` |
+
+To raise a limit intentionally or downgrade/suppress an advisory rule without
+editing CI scripts, commit a `.c4spec.json` in the model directory (for example
+`architecture/.c4spec.json`) or at the repository root (or pass `--config <file>`).
+Precedence is **CLI flags → `<model-dir>/.c4spec.json` → `<repo-root>/.c4spec.json` → defaults**.
+
+```json
+{
+  "schemaVersion": 1,
+  "validate": {
+    "limits": {
+      "maxProjectDynamicSteps": 500
+    },
+    "rules": {
+      "high_total_dynamic_steps": {
+        "severity": "info",
+        "reason": "Order-processing model intentionally documents one sequence per stakeholder use case."
+      }
+    }
+  }
+}
+```
+
+- Every entry in `validate.rules` requires a non-empty `reason` string and
+  accepts `severity` of `"warning"`, `"info"`, or `"off"`.
+- Setting an advisory to `"info"` keeps the finding visible in
+  `records.findings` (with `overrideReason`) while incrementing `records.infos`
+  instead of `records.warnings`, so `.valid and .records.warnings == 0` stays
+  green.
+- Setting an advisory to `"off"` suppresses matching findings from
+  `records.findings` and increments `records.suppressed`.
+- Hard errors (`dangling_relation`, `dangling_deployment_relation`, record
+  schema/integrity errors, and LikeC4 compiler errors) can **never** be
+  overridden or suppressed; unknown keys or error codes in `.c4spec.json` exit
+  with status `2`.
+- `c4spec validate --json` always reports `records.limits`, `records.configFile`,
+  and `records.ruleOverrides` (including each `reason` and `affectedCount`) so
+  relaxed thresholds and suppressions remain auditable in review.
+
 ## Maintain current-state diagrams on demand
 
 Install the [basic profile](skill-distribution.md#choose-an-installation-profile)

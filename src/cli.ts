@@ -1,11 +1,25 @@
 import { Command, CommanderError, Option } from 'commander';
 import { errorMessage, InputError, pkg } from './process.js';
 import { skillProfiles } from './skills.js';
+import { DEFAULT_ADVISE_LIMITS } from './validation.js';
 
 import type { InitOptions, ValidateOptions, validate } from './commands.js';
 import type { PrDiffOptions } from './pr-diff.js';
 import type { DiffOptions, ReviewOptions, diffCommand } from './review.js';
 import type { ModelOptions } from './workspace.js';
+
+function parsePositiveInt(flag: string) {
+  return (value: string) => {
+    if (!/^\d+$/.test(value)) {
+      throw new InputError(`${flag} must be a positive integer`);
+    }
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < 1) {
+      throw new InputError(`${flag} must be a positive integer`);
+    }
+    return parsed;
+  };
+}
 
 function output<T extends object>(result: T, json: boolean, human: (result: T) => void) {
   if (json) console.log(JSON.stringify(result, null, 2));
@@ -20,8 +34,26 @@ function showValidation(report: Awaited<ReturnType<typeof validate>>) {
       console.log(level.slice(0, -1) + ': ' + [item.file, item.message].filter(Boolean).join(' '));
     }
   }
-  for (const item of 'records' in report ? report.records.findings : []) {
-    console.log(item.severity + ': ' + item.location + ' — ' + item.message + (item.hint ? ' (' + item.hint + ')' : ''));
+  if ('records' in report) {
+    const { records } = report;
+    if (records.configFile) console.log('Config: ' + records.configFile);
+    const nonDefaultLimits = (Object.keys(DEFAULT_ADVISE_LIMITS) as (keyof typeof DEFAULT_ADVISE_LIMITS)[])
+      .some(key => records.limits[key] !== DEFAULT_ADVISE_LIMITS[key]);
+    if (nonDefaultLimits) {
+      const summary = Object.entries(records.limits).map(([key, value]) => `${key}=${value}`).join(', ');
+      console.log('Limits: ' + summary);
+    }
+    for (const override of records.ruleOverrides) {
+      const verb = override.severity === 'off' ? 'suppressed' : 'matched';
+      console.log(
+        `override: ${override.code} -> ${override.severity} (${override.affectedCount} ${verb}) — ${override.reason}`,
+      );
+    }
+    for (const item of records.findings) {
+      const hint = item.hint ? ' (' + item.hint + ')' : '';
+      const reason = item.overrideReason ? ' [override: ' + item.overrideReason + ']' : '';
+      console.log(item.severity + ': ' + item.location + ' — ' + item.message + hint + reason);
+    }
   }
 }
 
@@ -114,8 +146,14 @@ export async function runCli(argv: string[] = process.argv) {
     .description('Compile the model and check architectural structure and optional records')
     .option('--change <file>', 'existing change record relative to the project')
     .option('--constraints-file <file>', 'existing durable constraint register')
+    .option('--config <file>', 'project config file relative to the project (defaults to .c4spec.json)')
+    .option('--view-warning <n>', 'maximum nodes per view before large_view warning (default 12)', parsePositiveInt('--view-warning'))
+    .option('--max-dynamic-steps <n>', 'maximum steps per dynamic view before complex_dynamic_view warning (default 15)', parsePositiveInt('--max-dynamic-steps'))
+    .option('--max-label-words <n>', 'maximum words per label before verbose_label warning (default 10)', parsePositiveInt('--max-label-words'))
+    .option('--max-project-dynamic-steps <n>', 'maximum total dynamic steps across the project before high_total_dynamic_steps warning (default 150)', parsePositiveInt('--max-project-dynamic-steps'))
     .addOption(new Option('--phase <phase>', 'record validation phase').choices(['proposal', 'completion']).default('proposal'))
-    .addOption(new Option('--compile-only', 'only run the pinned LikeC4 compiler').conflicts(['change', 'constraintsFile']))
+    .addOption(new Option('--compile-only', 'only run the pinned LikeC4 compiler')
+      .conflicts(['change', 'constraintsFile', 'config', 'viewWarning', 'maxDynamicSteps', 'maxLabelWords', 'maxProjectDynamicSteps']))
     .action(async (_: unknown, command: Command) => {
       const { validate } = await import('./commands.js');
       output(await validate(command.optsWithGlobals<ValidateOptions>()), json, showValidation);

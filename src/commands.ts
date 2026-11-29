@@ -18,8 +18,13 @@ export interface InitOptions extends ModelOptions {
 export interface ValidateOptions extends ModelOptions {
   change?: string;
   constraintsFile?: string;
+  config?: string;
   compileOnly?: boolean;
   phase: Phase;
+  viewWarning?: number;
+  maxDynamicSteps?: number;
+  maxLabelWords?: number;
+  maxProjectDynamicSteps?: number;
 }
 
 const starter = `specification {
@@ -162,10 +167,23 @@ export function doctor(options: ModelOptions) {
 export async function validate(options: ValidateOptions) {
   const { root } = resolveWorkspace(options.repo);
   const dir = modelDirectory(root, options.modelDir);
+  let resolvedConfig;
+  if (!options.compileOnly) {
+    const { loadValidateConfig } = await import('./config.js');
+    resolvedConfig = loadValidateConfig(root, dir, {
+      config: options.config,
+      limits: {
+        viewWarning: options.viewWarning,
+        maxDynamicSteps: options.maxDynamicSteps,
+        maxLabelWords: options.maxLabelWords,
+        maxProjectDynamicSteps: options.maxProjectDynamicSteps,
+      },
+    });
+  }
   assertCompiler(root);
   const compiler = compilerValidation(dir);
   const result = { valid: compiler.valid, modelDir: relativeModel(root, dir), likec4: compilerVersion, compiler };
-  if (!compiler.valid || options.compileOnly) return result;
+  if (!compiler.valid || options.compileOnly || !resolvedConfig) return result;
   const [{ validateRecords }, { adviseNoopPredicates }] = await Promise.all([
     import('./validation.js'),
     import('./predicates.js'),
@@ -174,8 +192,14 @@ export async function validate(options: ValidateOptions) {
   const model = scratch(temp => exportModel(dir, join(temp, 'model.json'), options.project));
   const extraFindings = await adviseNoopPredicates(root, dir, model, options.project);
   const records = validateRecords(model, {
-    root, change: read(options.change), register: read(options.constraintsFile), phase: options.phase,
-    viewWarning: 12, extraFindings,
+    root,
+    change: read(options.change),
+    register: read(options.constraintsFile),
+    phase: options.phase,
+    ...resolvedConfig.limits,
+    rules: resolvedConfig.rules,
+    configFile: resolvedConfig.configFile,
+    extraFindings,
   });
   return { ...result, valid: records.valid, records };
 }
