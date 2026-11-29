@@ -2,6 +2,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -279,6 +280,31 @@ class CheckTests(unittest.TestCase):
         self.change["constraints"] = [{"id": "a", "statement": "X", "durability": "change-only"},
                                        {"id": "a", "statement": "Y", "durability": "change-only"}]
         self.assertIn("duplicate_id", self.findings(check(self.change, self.model, root=self.repo)))
+
+    def test_help_and_model_only_work_without_site_packages(self):
+        script = str(ROOT / ".agents" / "skills" / "c4spec" / "scripts" / "check.py")
+        help_run = subprocess.run([sys.executable, "-S", script, "--help"], capture_output=True, text=True)
+        self.assertEqual(help_run.returncode, 0, help_run.stderr)
+
+        model_file = self.repo / "model.json"
+        empty_default = {"projectId": "default", "elements": {}, "relations": {}, "views": {}}
+        model_file.write_text(json.dumps([self.model, empty_default]), encoding="utf-8")
+        model_run = subprocess.run(
+            [sys.executable, "-S", script, "--model-json", str(model_file), "--repo-root", str(self.repo)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(model_run.returncode, 0, model_run.stderr)
+        report = json.loads(model_run.stdout)
+        self.assertTrue(report["valid"])
+
+        change_file = self.repo / "change.json"
+        change_file.write_text(json.dumps(self.change), encoding="utf-8")
+        schema_run = subprocess.run(
+            [sys.executable, "-S", script, "--change", str(change_file), "--repo-root", str(self.repo)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(schema_run.returncode, 2, schema_run.stderr + schema_run.stdout)
+        self.assertIn("jsonschema", schema_run.stderr)
 
 
 class BehaviorOnlyExampleTests(unittest.TestCase):

@@ -19,23 +19,54 @@ REL_IDENTITY_KEYS = ("source", "target", "kind", "direction", "isBidirectional")
 SOURCE_BOUND_FORMAT = "c4spec-source-bound-review-v1"
 
 
+def _is_model_records(value):
+    return isinstance(value, dict) and all(isinstance(item, dict) for item in value.values())
+
+
+def _is_empty_synthetic_default(entry):
+    if entry.get("projectId") != "default":
+        return False
+    deployments = entry.get("deployments") or {}
+    return (
+        not entry["elements"]
+        and not entry["relations"]
+        and not entry["views"]
+        and not (deployments.get("elements") or {})
+        and not (deployments.get("relations") or {})
+    )
+
+
 def select_project(data, project_id=None):
-    """Normalize 1.59/1.60 LikeC4 export shapes without silently dropping data.
+    """Normalize 1.59/1.60/1.61 LikeC4 export shapes without silently dropping data.
 
     Shared by the diff and structural checker. Identical repeated records for
-    one project are accepted; conflicting duplicates are never silently picked.
+    one project are accepted; a demonstrably empty synthetic `default` stub is
+    ignored when one real project is present and no explicit selector is given;
+    conflicting duplicates are never silently picked.
     """
     entries = data if isinstance(data, list) else [data]
     if not entries:
         raise ValueError("LikeC4 export contains no projects")
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("projectId"), str) or not all(
-                isinstance(entry.get(k), dict) for k in ("elements", "relations", "views")):
+                _is_model_records(entry.get(k)) for k in ("elements", "relations", "views")):
             raise ValueError("Expected computed LikeC4 project(s) with projectId, elements, relations and views")
+        deployments = entry.get("deployments")
+        if deployments is not None:
+            if not isinstance(deployments, dict) or any(
+                    deployments.get(k) is not None and not _is_model_records(deployments.get(k))
+                    for k in ("elements", "relations")):
+                raise ValueError("Expected computed LikeC4 deployments to map elements and relations")
     if project_id is not None:
         entries = [entry for entry in entries if entry["projectId"] == project_id]
         if not entries:
             raise ValueError("Requested LikeC4 project was not found: " + project_id)
+    else:
+        projects = {entry["projectId"] for entry in entries}
+        if len(projects) > 1 and "default" in projects:
+            defaults = [entry for entry in entries if entry["projectId"] == "default"]
+            if all(_is_empty_synthetic_default(entry) for entry in defaults):
+                entries = [entry for entry in entries if entry["projectId"] != "default"]
     projects = {entry["projectId"] for entry in entries}
     if len(projects) != 1:
         raise ValueError("Export contains multiple project IDs; specify --project explicitly")

@@ -21,7 +21,29 @@ Both profiles preserve an existing LikeC4 model. Run `c4spec init` without
 Use `--repo /path/to/project` to run from another directory. By default the CLI
 recognizes `architecture/`, `docs/architecture/`, a root-level model, or a
 single directory containing LikeC4 sources. Pass `--model-dir` for a custom or
-ambiguous layout and `--project` to select a project in a multi-project export.
+ambiguous layout and `--project <project-id>` (the LikeC4 project ID, distinct
+from the directory name) when a repository contains multiple real LikeC4
+projects. When an unfiltered export contains one configured named project plus
+an empty synthetic `default` stub, C4Spec ignores the empty stub automatically.
+
+For the basic profile (`c4spec` + `c4spec-maintain`), the canonical validation
+command is:
+
+```bash
+npx --yes @slowickip/c4spec@0.1.0-alpha.4 validate
+```
+
+(or your project's pinned `c4spec` version / local install). It compiles with
+bundled LikeC4 **1.61.0**, runs C4Spec's advisory checks, and requires Node.js
+`^22.23.3 || ^24.0.0 || ^26.0.0` with no Python dependency. Exit codes are `0`
+(valid; advisories may still be reported as warnings), `1` (compiler or record
+validation failure), and `2` (invalid CLI arguments, missing model, or tooling
+error). Skills-only installs that run `likec4 validate` directly perform
+compilation only and skip C4Spec's advisory checks. The legacy Python helper
+(`scripts/check.py`) is deprecated for new rules and kept only for backward
+compatibility; its `--help` and `--model-json` paths run on stdlib Python
+without `jsonschema`, while `--change` / `--constraints-file` require
+`jsonschema` (exiting `2` if absent).
 
 The shared skill bundles C4Spec-maintained DSL/CLI instructions in
 `references/likec4/README.md`; install no separate upstream DSL skill. The

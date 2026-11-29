@@ -60,11 +60,11 @@ view. Twelve nodes is a **review warning**, not a hard C4 requirement.
 
 ## What tooling can and cannot decide
 
-LikeC4 validates syntax and references. `scripts/check.py` warns about missing
+LikeC4 validates syntax and references. `c4spec validate` warns about missing
 names/descriptions, relationships without labels, potentially too-detailed
 names, overloaded views and absent optional technology. The human reviewer
-decides whether each element belongs at that abstraction level. Treat the
-scripts as **advisory**; don't use passing checks as proof of correctness.
+decides whether each element belongs at that abstraction level. Treat these
+checks as **advisory**; don't use passing checks as proof of correctness.
 
 New changes should be small and directed. Existing models should migrate
 gradually; avoid mass churn simply to satisfy guidelines.

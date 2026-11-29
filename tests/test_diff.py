@@ -31,6 +31,23 @@ class DiffTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting duplicate"):
             select_project([self.base, changed])
 
+    def test_shared_selector_ignores_only_empty_synthetic_default(self):
+        empty_default = {"projectId": "default", "elements": {}, "relations": {}, "views": {}}
+        empty_default_dep = {**empty_default, "deployments": {"elements": {}, "relations": {}}}
+        self.assertEqual(select_project([self.base, empty_default]), self.base)
+        self.assertEqual(select_project([self.base, empty_default_dep]), self.base)
+        self.assertEqual(select_project([self.base, empty_default], "default"), empty_default)
+        self.assertEqual(select_project([self.base, empty_default], "demo"), self.base)
+
+        nonempty_logical = {**empty_default, "elements": {"other": {"id": "other"}}}
+        nonempty_dep_el = {**empty_default, "deployments": {"elements": {"host": {"id": "host"}}, "relations": {}}}
+        nonempty_dep_rel = {**empty_default, "deployments": {"elements": {}, "relations": {"r1": {"id": "r1"}}}}
+        for candidate in (nonempty_logical, nonempty_dep_el, nonempty_dep_rel):
+            with self.assertRaisesRegex(ValueError, "multiple project IDs"):
+                select_project([self.base, candidate])
+        with self.assertRaisesRegex(ValueError, "multiple project IDs"):
+            select_project([self.base, empty_default, nonempty_logical])
+
     def test_repeated_identical_159_export_is_supported(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "model.json"

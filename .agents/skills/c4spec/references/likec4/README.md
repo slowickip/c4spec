@@ -38,16 +38,26 @@ checks decide whether an example is valid; prose alone is not evidence.
 
 ## Pinned commands
 
-Use the same explicit compiler for validation, review, export and apply:
+Use the same explicit compiler for validation, review, export and apply. For
+projects using the C4Spec CLI, prefer `npx --yes @slowickip/c4spec@0.1.0-alpha.4 validate`
+(or the project's pinned `c4spec` version) to run both compilation and advisory checks:
 
 ```sh
 npx --yes likec4@1.61.0 --version
 npx --yes likec4@1.61.0 validate --json --no-layout architecture
 npx --yes likec4@1.61.0 export json --skip-layout -o /tmp/model.json architecture
+npx --yes likec4@1.61.0 export json --skip-layout --project <project-id> -o /tmp/model.json architecture
 npx --yes likec4@1.61.0 diff list --json architecture
 npx --yes likec4@1.61.0 diff apply CHANGE_NAME --dry-run architecture
 npx --yes likec4@1.61.0 start architecture
 ```
+
+When a repository defines a named LikeC4 project (for example `library` inside
+`architecture/`), pass `--project <project-id>` using the LikeC4 project ID
+(not the directory name) on `export json` or on downstream `c4spec` commands
+whenever multiple real projects are present. C4Spec automatically ignores an
+empty synthetic `default` stub when one real named project exists, while keeping
+explicit `--project` selection and non-empty projects strict.
 
 Use `--file` once per edited source when filtering diagnostics; distinguish
 filtered error counts from project-wide totals. Without `--max-warnings`,

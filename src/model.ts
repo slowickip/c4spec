@@ -17,20 +17,42 @@ const views = [
 const edges = ['source', 'target', 'title', 'description', 'technology', 'kind', 'direction'];
 type ModelRecords = Record<string, JsonObject>;
 
+export interface ComputedDeployments {
+  elements?: ModelRecords;
+  relations?: ModelRecords;
+}
+
 export interface ComputedModel {
   projectId: string;
   elements: ModelRecords;
   relations: ModelRecords;
   views: ModelRecords;
+  deployments?: ComputedDeployments;
 }
 
 function isModelRecords(value: unknown): value is ModelRecords {
   return isObject(value) && Object.values(value).every(isObject);
 }
 
+function isComputedDeployments(value: unknown): value is ComputedDeployments {
+  return isObject(value) &&
+    (value.elements === undefined || isModelRecords(value.elements)) &&
+    (value.relations === undefined || isModelRecords(value.relations));
+}
+
 function isComputedModel(value: unknown): value is ComputedModel {
   return isObject(value) && typeof value.projectId === 'string' &&
-    isModelRecords(value.elements) && isModelRecords(value.relations) && isModelRecords(value.views);
+    isModelRecords(value.elements) && isModelRecords(value.relations) && isModelRecords(value.views) &&
+    (value.deployments === undefined || isComputedDeployments(value.deployments));
+}
+
+function isEmptySyntheticDefault(entry: ComputedModel): boolean {
+  if (entry.projectId !== 'default') return false;
+  return Object.keys(entry.elements).length === 0 &&
+    Object.keys(entry.relations).length === 0 &&
+    Object.keys(entry.views).length === 0 &&
+    Object.keys(entry.deployments?.elements ?? {}).length === 0 &&
+    Object.keys(entry.deployments?.relations ?? {}).length === 0;
 }
 
 function viewRecords(value: unknown): JsonObject[] {
@@ -53,11 +75,20 @@ const sorted = <T>(items: T[]) => sortPairs(items.map(item => [canonical(item), 
 
 export function selectProject(data: unknown, project?: string): ComputedModel {
   const entries: unknown[] = Array.isArray(data) ? data : [data];
-  if (!entries.every(isComputedModel)) {
+  if (!entries.length || !entries.every(isComputedModel)) {
     throw new InputError('Unexpected computed LikeC4 model export');
   }
-  const selected = entries.filter(entry => project === undefined || entry.projectId === project);
+  let selected = entries.filter(entry => project === undefined || entry.projectId === project);
   if (!selected.length) throw new InputError('No LikeC4 project matches ' + (project ?? 'the input'));
+  if (project === undefined) {
+    const ids = new Set(selected.map(entry => entry.projectId));
+    if (ids.size > 1 && ids.has('default')) {
+      const defaults = selected.filter(entry => entry.projectId === 'default');
+      if (defaults.every(isEmptySyntheticDefault)) {
+        selected = selected.filter(entry => entry.projectId !== 'default');
+      }
+    }
+  }
   if (new Set(selected.map(entry => entry.projectId)).size > 1) {
     throw new InputError('Multiple LikeC4 projects found. Pass --project with the exact project ID.');
   }
