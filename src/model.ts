@@ -22,12 +22,20 @@ export interface ComputedDeployments {
   relations?: ModelRecords;
 }
 
+export interface ComputedSpecification {
+  elements?: ModelRecords;
+  relationships?: ModelRecords;
+  deployments?: ModelRecords;
+  tags?: ModelRecords;
+}
+
 export interface ComputedModel {
   projectId: string;
   elements: ModelRecords;
   relations: ModelRecords;
   views: ModelRecords;
   deployments?: ComputedDeployments;
+  specification?: ComputedSpecification;
 }
 
 function isModelRecords(value: unknown): value is ModelRecords {

@@ -23,8 +23,12 @@ export interface ValidateOptions extends ModelOptions {
 }
 
 const starter = `specification {
-  element person
-  element system
+  element person {
+    notation 'Person'
+  }
+  element system {
+    notation 'Software system'
+  }
 }
 
 model {
@@ -162,10 +166,16 @@ export async function validate(options: ValidateOptions) {
   const compiler = compilerValidation(dir);
   const result = { valid: compiler.valid, modelDir: relativeModel(root, dir), likec4: compilerVersion, compiler };
   if (!compiler.valid || options.compileOnly) return result;
-  const { validateRecords } = await import('./validation.js');
+  const [{ validateRecords }, { adviseNoopPredicates }] = await Promise.all([
+    import('./validation.js'),
+    import('./predicates.js'),
+  ]);
   const read = (path?: string) => path === undefined ? undefined : readJson(resolve(root, path));
-  const records = scratch(temp => validateRecords(exportModel(dir, join(temp, 'model.json'), options.project), {
-    root, change: read(options.change), register: read(options.constraintsFile), phase: options.phase, viewWarning: 12,
-  }));
+  const model = scratch(temp => exportModel(dir, join(temp, 'model.json'), options.project));
+  const extraFindings = await adviseNoopPredicates(root, dir, model, options.project);
+  const records = validateRecords(model, {
+    root, change: read(options.change), register: read(options.constraintsFile), phase: options.phase,
+    viewWarning: 12, extraFindings,
+  });
   return { ...result, valid: records.valid, records };
 }

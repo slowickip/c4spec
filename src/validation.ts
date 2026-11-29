@@ -10,14 +10,22 @@ import { evidenceFile } from './workspace.js';
 export type Phase = 'proposal' | 'completion';
 type Severity = 'error' | 'warning';
 
-interface Finding {
+export interface Finding {
   severity: Severity;
   code: string;
   location: string;
   message: string;
+  view?: string;
+  hint?: string;
 }
 
-type EmitFinding = (severity: Severity, code: string, location: string, message: string) => void;
+type EmitFinding = (
+  severity: Severity,
+  code: string,
+  location: string,
+  message: string,
+  extra?: { view?: string; hint?: string },
+) => void;
 
 interface Constraint {
   id: string;
@@ -44,6 +52,10 @@ interface RecordOptions {
   register?: unknown;
   phase: Phase;
   viewWarning: number;
+  maxDynamicSteps?: number;
+  maxLabelWords?: number;
+  maxProjectDynamicSteps?: number;
+  extraFindings?: Finding[];
 }
 
 const schemas = join(packageRoot, '.agents', 'skills', 'c4spec', 'schemas');
@@ -58,7 +70,19 @@ function compileSchema<T>(filename: string): ValidateFunction<T> {
 
 const changeSchema = compileSchema<ChangeRecord>('change.schema.json');
 const registerSchema = compileSchema<ConstraintRegister>('constraints.schema.json');
-const detailName = /(?:\.ya?ml$|\.json$|(?:Controller|Repository|DTO)$|^(?:helmrelease|externalsecret)[-_.])/i;
+const detailResourceName = /(?:\.ya?ml$|\.json$|^(?:helmrelease|externalsecret)[-_.])/i;
+const detailIdentifierName = /(?:^|\s)[A-Za-z0-9_]+(?:Controller|Repository|DTO)\b/;
+
+const softwareKinds = new Set([
+  'container', 'component', 'app', 'webapp', 'service', 'worker', 'workload',
+  'store', 'database', 'db', 'queue', 'broker', 'cache', 'api', 'frontend',
+  'backend', 'cli', 'job', 'cronjob',
+]);
+const behaviorKinds = new Set(['state', 'stage', 'outcome', 'lifecycle', 'transition', 'event']);
+const infrastructureKinds = new Set(['infrastructure', 'infra']);
+const nonSoftwareTags = new Set(['behavior', 'person', 'actor', 'system', 'external']);
+const softwareTags = new Set(['container', 'component', 'software']);
+const operationalTags = new Set(['operational', 'dynamic-only']);
 
 function checkSchema<T>(value: unknown, validate: ValidateFunction<T>, label: string,
   emit: EmitFinding): value is T | undefined {
@@ -165,46 +189,339 @@ function checkRecords(model: ComputedModel, root: string, change: ChangeRecord,
   }
 }
 
-function adviseModel(model: ComputedModel, viewWarning: number, emit: EmitFinding) {
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function wordCount(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function elementTags(model: ComputedModel, element: Record<string, unknown>): Set<string> {
+  const tags = new Set<string>();
+  const addTags = (value: unknown) => {
+    if (!Array.isArray(value)) return;
+    for (const tag of value) {
+      if (typeof tag === 'string') tags.add(tag.toLowerCase());
+    }
+  };
+  addTags(element.tags);
+  const kind = typeof element.kind === 'string' ? element.kind : '';
+  const specKind = kind ? model.specification?.elements?.[kind] : undefined;
+  if (isObject(specKind)) addTags(specKind.tags);
+  return tags;
+}
+
+function classifyElement(model: ComputedModel, element: Record<string, unknown>) {
+  const kind = typeof element.kind === 'string' ? element.kind.toLowerCase() : '';
+  const tags = elementTags(model, element);
+  const isBehavior = tags.has('behavior') || behaviorKinds.has(kind);
+  const isInfrastructure = tags.has('infrastructure') || infrastructureKinds.has(kind);
+  const isOperational = [...operationalTags].some(tag => tags.has(tag));
+  const explicitNonSoftware = [...nonSoftwareTags].some(tag => tags.has(tag));
+  const explicitSoftware = [...softwareTags].some(tag => tags.has(tag));
+  const needsTechnology = !isBehavior && !explicitNonSoftware && (explicitSoftware || softwareKinds.has(kind));
+  return { kind, tags, isBehavior, isInfrastructure, isOperational, needsTechnology };
+}
+
+function structuralViewLevel(view: Record<string, unknown>): 'L1' | 'L2' | 'L3' | undefined {
+  const type = typeof view._type === 'string' ? view._type : 'element';
+  if (type !== 'element') return undefined;
+  if (typeof view.title !== 'string') return undefined;
+  const leafTitle = view.title.split('/').pop()?.trim() ?? '';
+  const match = /(?:^|[—–\-:]\s*)(L[123])\s*[—–-]/.exec(leafTitle);
+  return match ? match[1] as 'L1' | 'L2' | 'L3' : undefined;
+}
+
+function isDescendantOrSelf(id: string, ancestor: string): boolean {
+  return id === ancestor || id.startsWith(ancestor + '.');
+}
+
+function viewNodeModelRef(node: Record<string, unknown>): string | undefined {
+  if (typeof node.modelRef === 'string' && node.modelRef) return node.modelRef;
+  if (typeof node.id === 'string' && node.id) return node.id;
+  return undefined;
+}
+
+function adviseSpecification(model: ComputedModel, emit: EmitFinding) {
+  const spec = model.specification;
+  if (!isObject(spec)) return;
+  if (isObject(spec.elements)) {
+    for (const [kind, def] of Object.entries(spec.elements)) {
+      if (isObject(def) && !nonEmptyString(def.notation)) {
+        emit('warning', 'missing_notation', 'specification.elements.' + kind,
+          'Define notation on custom element kind for viewer legends');
+      }
+    }
+  }
+  if (isObject(spec.deployments)) {
+    for (const [kind, def] of Object.entries(spec.deployments)) {
+      if (isObject(def) && !nonEmptyString(def.notation)) {
+        emit('warning', 'missing_notation', 'specification.deployments.' + kind,
+          'Define notation on deployment node kind for viewer legends');
+      }
+    }
+  }
+  if (isObject(spec.relationships)) {
+    for (const [kind, def] of Object.entries(spec.relationships)) {
+      if (!isObject(def)) continue;
+      const styled = ['color', 'line', 'head', 'tail'].some(key => def[key] !== undefined);
+      if (styled && !nonEmptyString(def.notation)) {
+        emit('warning', 'missing_notation', 'specification.relationships.' + kind,
+          'Define notation on styled relationship kind for viewer legends');
+      }
+    }
+  }
+}
+
+interface AdviseLimits {
+  viewWarning: number;
+  maxDynamicSteps: number;
+  maxLabelWords: number;
+  maxProjectDynamicSteps: number;
+}
+
+function adviseModel(model: ComputedModel, limits: AdviseLimits, emit: EmitFinding) {
+  adviseSpecification(model, emit);
+
+  const classes = new Map<string, ReturnType<typeof classifyElement>>();
   for (const [id, element] of Object.entries(model.elements)) {
     const at = 'model.elements.' + id;
+    const info = classifyElement(model, element);
+    classes.set(id, info);
     const description = element.description;
     const text = isObject(description) ? description.txt ?? description.md : description;
     const title = typeof element.title === 'string' ? element.title : '';
     if (!title.trim()) emit('warning', 'missing_name', at, 'Give the element a meaningful name');
     if (typeof text !== 'string' || !text.trim()) emit('warning', 'missing_responsibility', at, 'Describe the element responsibility');
-    if ((element.kind === 'container' || element.kind === 'component') && !element.technology) {
+    if (info.needsTechnology && !nonEmptyString(element.technology)) {
       emit('warning', 'missing_technology', at, 'Identify the technology when it helps explain this element');
     }
-    if (detailName.test(title)) {
+    if (detailResourceName.test(title) || detailIdentifierName.test(title)) {
       emit('warning', 'implementation_detail', at, 'Check that this detail matters to architecture');
     }
   }
+
   for (const [id, relation] of Object.entries(model.relations)) {
     const at = 'model.relations.' + id;
-    if (!relation.title && !relation.description) emit('warning', 'unlabeled_relationship', at, 'Describe the relationship purpose');
+    if (!nonEmptyString(relation.title) && !nonEmptyString(relation.description)) {
+      emit('warning', 'unlabeled_relationship', at, 'Describe the relationship purpose');
+    } else if (nonEmptyString(relation.title) && wordCount(relation.title) > limits.maxLabelWords) {
+      emit('warning', 'verbose_label', at,
+        `Relationship label has ${wordCount(relation.title)} words (threshold ${limits.maxLabelWords}); prefer a concise verb–object action`);
+    }
     for (const endpoint of [relation.source, relation.target]) {
       const ref = isObject(endpoint) ? endpoint.model : endpoint;
-      if (typeof ref === 'string' && ref && !Object.hasOwn(model.elements, ref)) emit('error', 'dangling_relation', at, 'Unknown endpoint: ' + ref);
+      if (typeof ref === 'string' && ref && !Object.hasOwn(model.elements, ref)) {
+        emit('error', 'dangling_relation', at, 'Unknown endpoint: ' + ref);
+      }
     }
   }
-  for (const [id, view] of Object.entries(model.views)) {
-    if ((Array.isArray(view.nodes) || isObject(view.nodes)) && Object.keys(view.nodes).length > viewWarning) {
-      emit('warning', 'large_view', 'model.views.' + id, 'Prefer a more focused view');
+
+  const depElements = model.deployments?.elements ?? {};
+  const depRelations = model.deployments?.relations ?? {};
+  for (const [id, relation] of Object.entries(depRelations)) {
+    const at = 'model.deployments.relations.' + id;
+    if (!nonEmptyString(relation.title) && !nonEmptyString(relation.description)) {
+      emit('warning', 'unlabeled_deployment_relationship', at, 'Describe the deployment relationship purpose');
+    } else if (nonEmptyString(relation.title) && wordCount(relation.title) > limits.maxLabelWords) {
+      emit('warning', 'verbose_label', at,
+        `Deployment relationship label has ${wordCount(relation.title)} words (threshold ${limits.maxLabelWords}); prefer a concise verb–object action`);
+    }
+    for (const endpoint of [relation.source, relation.target]) {
+      if (isObject(endpoint) && typeof endpoint.deployment === 'string' && endpoint.deployment) {
+        if (!Object.hasOwn(depElements, endpoint.deployment)) {
+          emit('error', 'dangling_deployment_relation', at, 'Unknown deployment endpoint: ' + endpoint.deployment);
+        }
+      } else {
+        const ref = isObject(endpoint) ? endpoint.model : endpoint;
+        if (typeof ref === 'string' && ref && !Object.hasOwn(model.elements, ref)) {
+          emit('error', 'dangling_deployment_relation', at, 'Unknown endpoint: ' + ref);
+        }
+      }
+    }
+  }
+
+  const views = Object.entries(model.views);
+  const structuralSeen = new Set<string>();
+  const nonStructuralSeen = new Set<string>();
+  const l1Views: [string, Record<string, unknown>][] = [];
+  const l2ViewsBySystem = new Map<string, [string, Record<string, unknown>][]>();
+  let totalDynamicSteps = 0;
+  let dynamicViewCount = 0;
+
+  for (const [id, view] of views) {
+    const viewAt = 'model.views.' + id;
+    const nodes = Array.isArray(view.nodes) ? view.nodes.filter(isObject) : [];
+    const edges = Array.isArray(view.edges) ? view.edges.filter(isObject) : [];
+    const viewType = typeof view._type === 'string' ? view._type : 'element';
+    const level = structuralViewLevel(view);
+
+    if ((Array.isArray(view.nodes) || isObject(view.nodes)) && Object.keys(view.nodes).length > limits.viewWarning) {
+      emit('warning', 'large_view', viewAt, 'Prefer a more focused view', { view: id });
+    }
+
+    // Picker folder/title duplication (e.g. "Reservations / Reservations — Approval")
+    if (typeof view.title === 'string' && view.title.includes('/')) {
+      const segments = view.title.split('/').map(s => s.trim()).filter(Boolean);
+      for (let i = 0; i + 1 < segments.length; i++) {
+        const folder = segments[i].toLowerCase();
+        const next = segments[i + 1].toLowerCase();
+        if (next === folder || (next.startsWith(folder) && /^[\s—–\-:]/.test(next.slice(folder.length)))) {
+          emit('warning', 'duplicate_picker_prefix', viewAt,
+            `View title repeats folder prefix ("${view.title}"); shorten the title while keeping view ID "${id}" stable`,
+            { view: id });
+          break;
+        }
+      }
+    }
+
+    if (viewType === 'element') {
+      const nodeRefs = nodes.map(viewNodeModelRef).filter((ref): ref is string => ref !== undefined && Object.hasOwn(model.elements, ref));
+      const allBehavior = nodeRefs.length > 0 && nodeRefs.every(ref => classes.get(ref)?.isBehavior);
+      if (!allBehavior) {
+        for (const ref of nodeRefs) structuralSeen.add(ref);
+      }
+      if (level) {
+        for (const ref of nodeRefs) {
+          if (classes.get(ref)?.isInfrastructure) {
+            emit('warning', 'infrastructure_in_structural_view', viewAt + '.' + ref,
+              `Infrastructure element ${ref} appears in ${level} view; exclude #infrastructure from L1/L2/L3 views`,
+              { view: id });
+          }
+        }
+      }
+      if (level === 'L1') l1Views.push([id, view]);
+      if (level === 'L2' && typeof view.viewOf === 'string' && view.viewOf) {
+        const list = l2ViewsBySystem.get(view.viewOf) ?? [];
+        list.push([id, view]);
+        l2ViewsBySystem.set(view.viewOf, list);
+      }
+    } else if (viewType === 'dynamic') {
+      dynamicViewCount++;
+      totalDynamicSteps += edges.length;
+      for (const node of nodes) {
+        const ref = viewNodeModelRef(node);
+        if (ref && Object.hasOwn(model.elements, ref)) nonStructuralSeen.add(ref);
+      }
+      if (edges.length > limits.maxDynamicSteps) {
+        emit('warning', 'complex_dynamic_view', viewAt,
+          `Dynamic view has ${edges.length} steps (threshold ${limits.maxDynamicSteps}); consider splitting with navigateTo`,
+          { view: id });
+      }
+      const selfLoops = edges.filter(edge => typeof edge.source === 'string' && edge.source === edge.target).length;
+      if (edges.length >= 4 && selfLoops >= 3 && selfLoops / edges.length > 0.35) {
+        emit('warning', 'excessive_self_loops', viewAt,
+          `Dynamic view has ${selfLoops} self-loops out of ${edges.length} steps; keep helper calls in notes or requirements`,
+          { view: id });
+      }
+      for (const [index, edge] of edges.entries()) {
+        const label = nonEmptyString(edge.label) ? edge.label : nonEmptyString(edge.title) ? edge.title : undefined;
+        if (label && wordCount(label) > limits.maxLabelWords) {
+          emit('warning', 'verbose_label', `${viewAt}.edges.${index}`,
+            `Step label has ${wordCount(label)} words (threshold ${limits.maxLabelWords}); prefer a concise verb–object action`,
+            { view: id });
+        }
+      }
+    } else if (viewType === 'deployment') {
+      for (const node of nodes) {
+        const depRef = typeof node.id === 'string' ? depElements[node.id] : undefined;
+        const logicalRef = isObject(depRef) && typeof depRef.element === 'string'
+          ? depRef.element
+          : typeof node.modelRef === 'string' ? node.modelRef : undefined;
+        if (logicalRef && Object.hasOwn(model.elements, logicalRef)) nonStructuralSeen.add(logicalRef);
+      }
+    }
+  }
+
+  if (totalDynamicSteps > limits.maxProjectDynamicSteps) {
+    emit('warning', 'high_total_dynamic_steps', 'model.views',
+      `Project has ${totalDynamicSteps} total dynamic steps across ${dynamicViewCount} dynamic views (threshold ${limits.maxProjectDynamicSteps})`);
+  }
+
+  // Context -> container (L1 -> L2) neighbor continuity
+  for (const [systemId, l2Views] of l2ViewsBySystem) {
+    if (classes.get(systemId)?.isBehavior) continue;
+    const l1Neighbors = new Set<string>();
+    for (const [, l1View] of l1Views) {
+      const l1Nodes = new Set(
+        (Array.isArray(l1View.nodes) ? l1View.nodes.filter(isObject) : [])
+          .map(viewNodeModelRef)
+          .filter((ref): ref is string => ref !== undefined),
+      );
+      if (!l1Nodes.has(systemId)) continue;
+      const l1Edges = Array.isArray(l1View.edges) ? l1View.edges.filter(isObject) : [];
+      for (const edge of l1Edges) {
+        const source = typeof edge.source === 'string' ? edge.source : '';
+        const target = typeof edge.target === 'string' ? edge.target : '';
+        let neighbor: string | undefined;
+        if (isDescendantOrSelf(source, systemId) && !isDescendantOrSelf(target, systemId)) neighbor = target;
+        else if (isDescendantOrSelf(target, systemId) && !isDescendantOrSelf(source, systemId)) neighbor = source;
+        if (!neighbor || !Object.hasOwn(model.elements, neighbor)) continue;
+        const info = classes.get(neighbor);
+        if (info?.isBehavior || info?.isInfrastructure) continue;
+        l1Neighbors.add(neighbor);
+      }
+    }
+    if (!l1Neighbors.size) continue;
+    const l2Shown = new Set<string>();
+    for (const [, l2View] of l2Views) {
+      for (const node of Array.isArray(l2View.nodes) ? l2View.nodes.filter(isObject) : []) {
+        const ref = viewNodeModelRef(node);
+        if (!ref) continue;
+        l2Shown.add(ref);
+        // If a nested child of an external system is shown, its ancestor is represented too.
+        const parts = ref.split('.');
+        for (let i = 1; i < parts.length; i++) l2Shown.add(parts.slice(0, i).join('.'));
+      }
+    }
+    const l2Ids = l2Views.map(([vid]) => vid).sort().join(', ');
+    for (const neighbor of [...l1Neighbors].sort()) {
+      if (!l2Shown.has(neighbor)) {
+        emit('warning', 'l1_l2_continuity', 'model.elements.' + systemId,
+          `L1 neighbor ${neighbor} of ${systemId} is absent from its L2 views (${l2Ids})`);
+      }
+    }
+  }
+
+  // Static visibility: logical elements absent from all structural element views
+  if (views.length > 0) {
+    for (const id of Object.keys(model.elements)) {
+      const info = classes.get(id);
+      if (!info || info.isBehavior || info.isInfrastructure || info.isOperational) continue;
+      if (structuralSeen.has(id)) continue;
+      // If any descendant is shown in a structural view, this parent is structurally represented.
+      if ([...structuralSeen].some(shown => shown.startsWith(id + '.'))) continue;
+      if (nonStructuralSeen.has(id)) {
+        emit('warning', 'non_structural_only_element', 'model.elements.' + id,
+          'Logical element appears only in dynamic/deployment views; add to a structural view or tag #operational / #infrastructure');
+      } else {
+        emit('warning', 'unreferenced_element', 'model.elements.' + id,
+          'Logical element is absent from all views');
+      }
     }
   }
 }
 
-export function validateRecords(model: ComputedModel, { root, change, register, phase, viewWarning }: RecordOptions) {
+export function validateRecords(model: ComputedModel, {
+  root, change, register, phase, viewWarning,
+  maxDynamicSteps = 15, maxLabelWords = 10, maxProjectDynamicSteps = 150, extraFindings = [],
+}: RecordOptions) {
   const findings: Finding[] = [];
-  const emit: EmitFinding = (severity, code, location, message) => {
-    findings.push({ severity, code, location, message });
+  const emit: EmitFinding = (severity, code, location, message, extra) => {
+    findings.push({
+      severity, code, location, message,
+      ...(extra?.view !== undefined ? { view: extra.view } : {}),
+      ...(extra?.hint !== undefined ? { hint: extra.hint } : {}),
+    });
   };
   const changeValid = checkSchema(change, changeSchema, 'change', emit);
   const registerValid = checkSchema(register, registerSchema, 'constraints', emit);
   if (changeValid && registerValid) {
     checkRecords(model, root, change ?? {}, register, phase, emit);
-    adviseModel(model, viewWarning, emit);
+    adviseModel(model, { viewWarning, maxDynamicSteps, maxLabelWords, maxProjectDynamicSteps }, emit);
+    for (const item of extraFindings) findings.push(item);
   }
   const errors = findings.filter(item => item.severity === 'error').length;
   return {

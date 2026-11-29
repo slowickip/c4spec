@@ -541,3 +541,146 @@ ${apiSeq}
     assert.equal(report.records.errors, 0);
   }
 });
+
+test('validate detects no-op deployment and element predicates with locations and ancestor hints (#19)', t => {
+  const root = setup(t);
+  const arch = join(root, 'architecture');
+  mkdirSync(arch, { recursive: true });
+  const modelFile = join(arch, 'model.c4');
+  const buildModel = deploymentExcludes => `specification {
+  element system { notation 'System' }
+  element app { notation 'App' }
+  element external { notation 'External' }
+  deploymentNode cluster { notation 'Cluster' }
+  deploymentNode namespace { notation 'Namespace' }
+  deploymentNode services { notation 'Services' }
+}
+model {
+  library = system 'Library' {
+    description 'Manages book reservations.'
+    api = app 'Reservation API' { technology 'Python'; description 'Accepts reservations.' }
+  }
+  mail = external 'Mail provider' { description 'Sends notifications.' }
+  library.api -> mail 'Sends confirmation email' { technology 'SMTP' }
+}
+deployment {
+  prod = cluster 'Production' {
+    ns = namespace 'library' { api = instanceOf library.api }
+  }
+  outside = services 'Managed services' { mailer = instanceOf mail }
+}
+views {
+  view index {
+    title 'L1 — Library context'
+    include library, mail
+  }
+  view libraryOnly {
+    title 'L1 — Library without mail'
+    include *
+    exclude mail
+  }
+  deployment view runtime {
+    include prod.ns.api, outside.mailer
+${deploymentExcludes}
+  }
+}
+`;
+
+  // 1. Ancestor predicates (prod ->, prod.ns ->) and exclude outside are all no-ops
+  writeFileSync(modelFile, buildModel(
+    '    exclude prod -> outside.mailer\n    exclude prod.ns -> outside.mailer\n    exclude outside',
+  ));
+  const noopReport = cli(root, ['validate']);
+  assert.equal(noopReport.valid, true);
+  const noops = noopReport.records.findings.filter(item => item.code === 'noop_predicate');
+  assert.equal(noops.length, 3, JSON.stringify(noops));
+  assert.ok(noops.every(item => item.view === 'runtime' && item.location.startsWith('architecture/model.c4:')));
+  const prodNoop = noops.find(item => item.message.includes('prod -> outside.mailer'));
+  assert.ok(prodNoop?.hint?.includes('prod.**'));
+  const nsNoop = noops.find(item => item.message.includes('prod.ns -> outside.mailer'));
+  assert.ok(nsNoop?.hint?.includes('prod.ns.**'));
+  assert.ok(noops.some(item => item.message.includes('exclude outside')));
+  // Element view `exclude mail` legitimately removes mail -> must NOT be reported as a no-op!
+  assert.equal(noops.some(item => item.view === 'libraryOnly'), false);
+
+  // 2. Descendant form `exclude prod.** -> outside.mailer` removes the edge -> NO no-op advisory
+  writeFileSync(modelFile, buildModel('    exclude prod.** -> outside.mailer'));
+  const wildcardReport = cli(root, ['validate']);
+  assert.equal(wildcardReport.valid, true);
+  assert.deepEqual(wildcardReport.records.findings.filter(item => item.code === 'noop_predicate'), []);
+
+  // 3. Exact instance path `exclude prod.ns.api -> outside.mailer` removes the edge -> NO no-op advisory
+  writeFileSync(modelFile, buildModel('    exclude prod.ns.api -> outside.mailer'));
+  const exactReport = cli(root, ['validate']);
+  assert.equal(exactReport.valid, true);
+  assert.deepEqual(exactReport.records.findings.filter(item => item.code === 'noop_predicate'), []);
+});
+
+test('validate checks #infrastructure exclusion and #10 mixed kinds in a live LikeC4 model (#10, #16)', t => {
+  const root = setup(t);
+  const arch = join(root, 'architecture');
+  mkdirSync(arch, { recursive: true });
+  const modelFile = join(arch, 'model.c4');
+  const buildModel = excludeInfra => `specification {
+  element system { notation 'System' }
+  element workload { notation 'Workload' }
+  element external { notation 'External' }
+  element infrastructure { #infrastructure; notation 'Infrastructure' }
+  deploymentNode host { notation 'Host' }
+  tag infrastructure
+}
+model {
+  library = system 'Library' {
+    description 'Manages book holds.'
+    ingress = infrastructure 'Ingress controller' { technology 'NGINX'; description 'Terminates TLS.' }
+    oauth = infrastructure 'OAuth proxy' { technology 'oauth2-proxy'; description 'Validates tokens.' }
+    worker = workload 'Reservation worker' { description 'Processes reservations.' }
+    ingress -> oauth 'Validates token' 'HTTPS'
+    ingress -> worker 'Forwards request' 'HTTP'
+  }
+  repo = external 'Template repository' { description 'Stores published templates.' }
+  library.worker -> repo 'Reads templates' 'HTTPS'
+}
+deployment {
+  appHost = host 'App host' { process = instanceOf library.worker }
+  gitHost = host 'Git host' { store = instanceOf repo }
+  appHost.process -> gitHost.store
+}
+views {
+  view context {
+    title 'L1 — Library context'
+    include library, repo
+  }
+  view containers of library {
+    title 'L2 — Library containers'
+    include *
+${excludeInfra ? '    exclude * where tag is #infrastructure' : ''}
+  }
+  dynamic view ingressFlow {
+    variant sequence
+    library.ingress -> library.oauth 'Validate token'
+    library.ingress <- library.oauth '200 OK'
+    library.ingress -> library.worker 'Forward request'
+  }
+  deployment view runtime {
+    include appHost.process, gitHost.store
+  }
+}
+`;
+
+  writeFileSync(modelFile, buildModel(true));
+  const clean = cli(root, ['validate']);
+  assert.equal(clean.valid, true);
+  const cleanCodes = clean.records.findings.map(item => `${item.code}@${item.location}`);
+  assert.ok(cleanCodes.includes('missing_technology@model.elements.library.worker'));
+  assert.ok(!cleanCodes.includes('implementation_detail@model.elements.repo'));
+  assert.ok(cleanCodes.some(code => code.startsWith('unlabeled_deployment_relationship@model.deployments.relations.')));
+  assert.equal(clean.records.findings.some(item => item.code === 'infrastructure_in_structural_view'), false);
+
+  // Removing the exclusion triggers infrastructure_in_structural_view for both hops
+  writeFileSync(modelFile, buildModel(false));
+  const leaked = cli(root, ['validate']);
+  const leaks = leaked.records.findings.filter(item => item.code === 'infrastructure_in_structural_view');
+  assert.equal(leaks.length, 2);
+  assert.ok(leaks.every(item => item.view === 'containers'));
+});

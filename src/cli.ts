@@ -20,7 +20,7 @@ function showValidation(report: Awaited<ReturnType<typeof validate>>) {
     }
   }
   for (const item of 'records' in report ? report.records.findings : []) {
-    console.log(item.severity + ': ' + item.location + ' — ' + item.message);
+    console.log(item.severity + ': ' + item.location + ' — ' + item.message + (item.hint ? ' (' + item.hint + ')' : ''));
   }
 }
 

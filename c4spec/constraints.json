@@ -43,6 +43,37 @@
       "verificationRefs": [
         "tests/test_check.py"
       ]
+    },
+    {
+      "id": "advisories-never-fail-valid-models",
+      "statement": "Model-quality advisories (kind-aware technology, notation, infrastructure leaks, L1-to-L2 continuity, static visibility, picker duplication, dynamic complexity, and no-op predicates) MUST be emitted as warnings without turning a compiler-valid model invalid, while genuine dangling model or deployment relations remain errors.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js",
+        "test/cli.test.js"
+      ]
+    },
+    {
+      "id": "behavioral-kinds-exempt-from-software-technology",
+      "statement": "Elements classified as behavioral (#behavior or state/stage/outcome/lifecycle kinds) or non-software MUST NOT trigger missing_technology warnings and MUST be excluded from structural L1-to-L2 continuity checks.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js"
+      ]
+    },
+    {
+      "id": "detect-noop-predicates-with-source-location",
+      "statement": "c4spec validate MUST report include/exclude predicates that change neither nodes nor edges with the view ID, source location, and a descendant-syntax hint (. ** or instance path) for ancestor relation predicates in deployment views.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js"
+      ]
     }
   ]
 }
