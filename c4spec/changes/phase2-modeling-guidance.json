@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "phase2-modeling-guidance",
+  "intent": "Upgrade C4Spec modeling governance, c4spec-maintain, and bundled LikeC4 references for whole-repository modeling (#9), cross-repository ownership (#12), first-time evidence inventory and coverage (#17), anti-drift governance discipline (#18), infrastructure hops in sequences (#16 guidance), and deployment ancestor-predicate behavior (#19 docs), plus fix the reversed return arrow in views.md and clarify AGENTS.md. Zero C4 model delta: no C4Spec container or system boundaries change.",
+  "scope": [
+    "c4spec",
+    "codingAgent"
+  ],
+  "evidence": [
+    {
+      "element": "c4spec",
+      "path": ".agents/skills/c4spec/references/c4-governance.md",
+      "state": "declared",
+      "note": "Updated canonical governance with lifecycle, infrastructure-hop, legend, cross-repo ownership, anti-parallel-prose, discrepancy, and security-evidence rules."
+    },
+    {
+      "element": "codingAgent",
+      "path": ".agents/skills/c4spec-maintain/SKILL.md",
+      "state": "declared",
+      "note": "Kept incremental workflow lean and added reference to initial-modeling.md plus navigation/notation/anti-drift rules."
+    },
+    {
+      "element": "codingAgent",
+      "path": ".agents/skills/c4spec-maintain/references/initial-modeling.md",
+      "state": "declared",
+      "note": "Progressive-disclosure reference for first-time whole-system modeling with evidence inventory and ephemeral coverage rule."
+    },
+    {
+      "element": "c4spec",
+      "path": ".agents/skills/c4spec/references/likec4/views.md",
+      "state": "declared",
+      "note": "Fixed reversed response arrow (gateway <- auth) and added runnable view organization (views 'Folder', order, navigateTo) example."
+    },
+    {
+      "element": "c4spec",
+      "path": ".agents/skills/c4spec/references/likec4/dynamic-views.md",
+      "state": "declared",
+      "note": "Added guidance on logical participants, #infrastructure hops, and plain verb-object step labels."
+    },
+    {
+      "element": "c4spec",
+      "path": ".agents/skills/c4spec/references/likec4/deployment.md",
+      "state": "declared",
+      "note": "Documented ancestor-vs-descendant deployment relation predicates."
+    },
+    {
+      "element": "c4spec",
+      "path": ".agents/skills/c4spec/references/likec4/predicates.md",
+      "state": "declared",
+      "note": "Documented deployment ancestor relation predicate matching rules and .** descendant syntax."
+    },
+    {
+      "element": "c4spec",
+      "path": "docs/consumer-guide.md",
+      "state": "declared",
+      "note": "Added cross-repository model ownership and independent validation guidance."
+    },
+    {
+      "element": "c4spec",
+      "path": "AGENTS.md",
+      "state": "declared",
+      "note": "Clarified concrete C4Spec-first checklist for contributors and agents working in this repository."
+    },
+    {
+      "element": "c4spec",
+      "path": "tests/test_skill_sources.py",
+      "state": "declared",
+      "note": "Regression tests verifying views.md return arrow endpoints, runnable lifecycle/folder/infrastructure examples, and independent cross-repo validation."
+    }
+  ]
+}

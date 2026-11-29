@@ -131,6 +131,24 @@ views {
 
 Use unqualified `metadata.*` for the relationship's own metadata; use `source.metadata.*` or `target.metadata.*` for endpoint metadata.
 
+### Ancestor vs. Descendant Relation Predicates
+
+Relationships in deployment views are inherited by nested `instanceOf` nodes. A
+relation predicate referencing an **ancestor** deployment node does **not**
+match edges between its nested instances, so `exclude prod -> outside.mailer`
+is a silent no-op when the edge belongs to `prod.ns.api -> outside.mailer`.
+Target descendants explicitly with `.**` or the exact instance path:
+
+| Predicate | Removes `prod.ns.api -> outside.mailer`? |
+| --- | --- |
+| `exclude prod -> outside.mailer` | No (ancestor node has no direct edge) |
+| `exclude prod.ns -> outside.mailer` | No (namespace has no direct edge) |
+| `exclude prod.** -> outside.mailer` | Yes (matches all descendants under `prod`) |
+| `exclude prod.ns.api -> outside.mailer` | Yes (matches the exact instance) |
+
+Likewise, `exclude outside` changes nothing if only its child instance
+(`outside.mailer`) was included.
+
 ## Deployment View Navigation
 
 Element `with { navigateTo VIEW_ID }` overrides are supported for deployment nodes and instances:

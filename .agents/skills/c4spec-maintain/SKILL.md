@@ -15,28 +15,46 @@ proposals, requirements and implementation.
 
 ## Inspect the model and evidence
 
-- Identify the view's audience, question and system boundary. Inspect its
-  selectors and the underlying elements and relationships they project.
-- Check relevant code, contracts, configuration and available runtime evidence.
-  Compare with the implementation at the revision being documented, including
-  implemented changes on the current branch. Treat plans, old comments and
-  ambiguous source as leads. Report unresolved discrepancies with their
-  sources and keep the model unchanged where the evidence is inconclusive.
-- For a review-only request, report findings and the affected views or IDs
-  without editing. If the model already tells the right story, report that it
-  needs no edit.
+- For routine review or incremental updates (default), identify the view's
+  audience, question and system boundary, inspect its selectors and underlying
+  graph, and compare with code, contracts, config and available runtime
+  evidence at the documented revision (including implemented changes on the
+  current branch). Treat plans, old comments and ambiguous source as leads.
+- For a review-only request, report findings and affected views/IDs without
+  editing. If the model already tells the right story, report that no edit is
+  needed.
+- **Documenting a repository or system for the first time?** Load
+  [references/initial-modeling.md](references/initial-modeling.md) before
+  authoring views so you agree depth upfront, build an evidence inventory,
+  report an ephemeral coverage table in chat and cover main use cases,
+  background work and entry points instead of applying minimal incremental
+  defaults.
 
-## Make a focused diagram edit when requested
+## Author clean, navigable models
 
-- Use context and container views by default. Show significant boundaries,
-  responsibilities and directed interactions. Add a component, dynamic or
-  deployment view only when it answers a concrete question at that scope.
-- Edit the existing view selectors when the underlying graph is accurate.
-  Correct or extend the canonical graph when the architecture facts themselves
-  have changed. Preserve stable element and view IDs where identity survives.
-- Edit current-state LikeC4 sources directly in Git. Leave pending native
-  proposals and OpenSpec artifacts to the project's development workflow.
-  Keep speculative future architecture out of the current model.
+- Use context and container views by default for incremental updates; add
+  component, dynamic or deployment views when they answer a concrete question.
+- Edit existing view selectors when the underlying graph is accurate; update
+  the canonical graph when architecture facts changed. Preserve stable element
+  and view IDs where identity survives (including when moving views into
+  `views 'Folder' { ... }` blocks).
+- Edit current-state LikeC4 sources directly in Git; leave pending native
+  proposals and OpenSpec artifacts to the project's development workflow. Keep
+  speculative future architecture out of the current model.
+- In dynamic views, use only logical `model` participants that can perform the
+  action (never config records), write plain verb–object labels, and tag
+  essential ingress/auth-proxy/sidecar hops `#infrastructure` so structural
+  L1/L2/L3 views can exclude them cleanly (`exclude * where tag is #infrastructure`).
+- Review **navigation and notation** as well as content: organize views with
+  `views 'Folder' { ... }`, `order`, and `navigateTo`, verify drill-down from
+  overview to detail, narrow crowded overviews, set `notation` on custom kinds,
+  and keep a concise notation key in one orienting `README` when sharing static
+  exports.
+- Enforce **one owner per fact**: do not create parallel Markdown guides or
+  hand-maintained requirement-to-view traceability matrices; report
+  spec/code/manifest discrepancies to the user as findings rather than parking
+  notes in architecture docs; omit any security/isolation claim that lacks
+  revision-checked evidence (RBAC, policy, mounts).
 
 ## Check and present the result
 

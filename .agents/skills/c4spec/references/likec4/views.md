@@ -267,7 +267,7 @@ dynamic view api-sequence {
 
   client -> gateway "POST /orders"
   gateway -> auth "validate token"
-  auth <- gateway "200 OK"
+  gateway <- auth "200 OK"
   gateway -> orders "create order"
   orders -> db "INSERT"
   orders <- db "order_id"
@@ -327,5 +327,76 @@ dynamic view flow {
   style customer { color green }
   style * { size sm }
   style frontend { color muted }
+}
+```
+
+## Organizing Views: Folders, `order`, `navigateTo`, and `#behavior` Separation
+
+Group views into named picker folders using `views 'Folder' { ... }`, control
+display order with `order <n>` inside each view, and link overviews to detail
+or dynamic views via `navigateTo`. Keep existing view IDs unchanged when moving
+views into folders so links and exports stay stable.
+
+If a model includes behavioral lifecycles (`#behavior`) or sequence-only
+infrastructure hops (`#infrastructure`), exclude them explicitly from structural
+views because unscoped `include *` selects all top-level elements:
+
+```likec4
+specification {
+  element system { notation "Software system" }
+  element app { notation "Application" }
+  element lifecycle { #behavior; notation "Lifecycle" }
+  element state { #behavior; notation "Lifecycle state" }
+  tag behavior
+}
+
+model {
+  library = system 'Library' {
+    description 'Manages book holds and reservations.'
+    api = app 'Reservation API' {
+      technology 'Python'
+      description 'Accepts and confirms book reservations.'
+    }
+  }
+  reservations = lifecycle 'Reservation lifecycle' {
+    description 'Tracks a reservation from request to pickup.'
+    queued = state 'Queued' { description 'Waiting for an available copy.' }
+    ready = state 'Ready' { description 'Held for patron pickup.' }
+    queued -> ready 'Reservation confirmed'
+  }
+}
+
+views 'Overview' {
+  view index {
+    title 'L1 — Library context'
+    order 1
+    include *
+    exclude * where tag is #behavior
+    include library with { navigateTo libraryContainers }
+  }
+
+  view libraryContainers of library {
+    title 'L2 — Library containers'
+    order 2
+    include *
+    include library.api with { navigateTo confirmReservation }
+  }
+}
+
+views 'Reservations' {
+  view reservationStates {
+    title 'Reservation lifecycle'
+    description 'Arrows show state transitions rather than service calls.'
+    order 1
+    include reservations.*
+    include reservations.queued with { navigateTo confirmReservation }
+  }
+
+  dynamic view confirmReservation {
+    variant sequence
+    title 'Confirm reservation'
+    order 2
+    library.api -> library.api 'Confirm next queued reservation'
+  }
 }
 ```

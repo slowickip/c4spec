@@ -105,6 +105,8 @@ Use the same `where` forms with `include`.
 
 In deployment views, instance tags are cumulative; instance metadata replaces logical metadata as a whole when present, otherwise logical metadata is the fallback.
 
+**Deployment ancestor gotcha:** Relationship predicates on an ancestor deployment node (for example `exclude prod -> outside.mailer`) do **not** match inherited edges originating from nested instances (`prod.ns.api -> outside.mailer`). Use descendant expansion (`exclude prod.** -> outside.mailer`) or the exact instance path (`exclude prod.ns.api -> outside.mailer`), and verify the computed view when excluding nodes or edges.
+
 ## Customize Predicates
 
 Customize predicates allow you to override properties of selected elements/relationships per view (for example, in different diagrams).
