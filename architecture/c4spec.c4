@@ -24,12 +24,12 @@ model {
 
     cli = container 'C4Spec CLI' {
       technology 'TypeScript on Node.js'
-      description 'Sets up projects with a choice of skill profile, previews skill upgrades, validates models and builds review evidence from committed architecture.'
+      description 'Sets up projects with a choice of skill profile, previews skill upgrades, validates models, generates visual PR diagram diffs and builds review evidence from committed architecture.'
     }
 
     prReview = container 'Pull request diagram review' {
-      technology 'GitHub Actions and Python'
-      description 'Compares rendered diagrams and attaches PNGs to pull request runs. Manages the visual comment on pull requests from branches in the same repository.'
+      technology 'Reusable GitHub Actions workflow'
+      description 'Invokes C4Spec CLI in a read-only prepare job to attach diagram artifacts, then manages one visual comment on same-repository pull requests in a write-only publish job.'
     }
 
     verification = container 'Repository verification' {

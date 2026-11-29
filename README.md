@@ -59,6 +59,7 @@ location. The CLI runs without Python.
 | `c4spec update --dry-run` | Preview skill file changes against the running CLI's bundle |
 | `c4spec validate` | Compile and lint the model and any supplied C4Spec records |
 | `c4spec diff --base origin/main` | Show Git-scoped source and computed delta |
+| `c4spec pr-diff --base origin/main --out /tmp/pr-diff` | Generate visual Mermaid PR diff comment, summary, and PNG render inputs |
 | `c4spec review --base origin/main --out /tmp/c4spec-review` | Bundle a LikeC4 viewer and review evidence for the committed model |
 | `c4spec version` | Show the C4Spec, LikeC4 and Node versions |
 

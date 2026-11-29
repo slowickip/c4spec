@@ -3,6 +3,7 @@ import { errorMessage, InputError, pkg } from './process.js';
 import { skillProfiles } from './skills.js';
 
 import type { InitOptions, ValidateOptions, validate } from './commands.js';
+import type { PrDiffOptions } from './pr-diff.js';
 import type { DiffOptions, ReviewOptions, diffCommand } from './review.js';
 import type { ModelOptions } from './workspace.js';
 
@@ -147,6 +148,33 @@ export async function runCli(argv: string[] = process.argv) {
           console.log('Review packet ' + result.review);
           console.log('LikeC4 viewer ' + result.viewer);
         }
+      });
+    });
+  program.command('pr-diff')
+    .description('Generate visual Mermaid PR diagram diffs, summary comment, and PNG render inputs')
+    .requiredOption('--base <ref>', 'Git base ref or commit SHA')
+    .option('--head <ref>', 'Git head ref or commit SHA', 'HEAD')
+    .requiredOption('--out <dir>', 'output directory for comment.md, metadata.json, and diagram inputs')
+    .option('--model-dirs <paths...>', 'one or more repository-relative model directories')
+    .option('--github-repo <owner/repo>', 'GitHub repository slug for artifact links and metadata')
+    .option('--pr <number>', 'pull request number for publish metadata', value => Number(value))
+    .option('--run-id <number>', 'GitHub Actions run ID for artifact links and metadata', value => Number(value))
+    .option('--max-bytes <bytes>', 'maximum UTF-8 byte length for comment.md', value => Number(value))
+    .option('--collapsible', 'wrap inline diagrams in collapsible details blocks')
+    .action(async (_: unknown, command: Command) => {
+      const { prDiffCommand } = await import('./pr-diff.js');
+      const raw = command.optsWithGlobals<Omit<PrDiffOptions, 'modelDir'> & { modelDir?: string; modelDirs?: string[] }>();
+      const dirs = raw.modelDirs?.length ? raw.modelDirs : raw.modelDir ? [raw.modelDir] : undefined;
+      output(prDiffCommand({ ...raw, modelDir: dirs }), json, result => {
+        if (!result.totalViews) {
+          console.log('No visible LikeC4 diagram changes.');
+        } else {
+          console.log(
+            `Changed views: +${result.counts.added} ~${result.counts.modified} −${result.counts.removed} ` +
+            `(${result.inlineViews}/${result.totalViews} inline, ${result.commentBytes} bytes)`,
+          );
+        }
+        console.log('Output: ' + result.outDir);
       });
     });
   program.command('version')

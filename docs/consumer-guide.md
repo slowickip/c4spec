@@ -167,35 +167,80 @@ change (both).
 
 ## GitHub PR diagram review
 
-An installed diagram workflow works with direct model edits and native
-proposals. It compares the LikeC4 renders from the Git merge base and PR head
-for the configured model directories. For a visible change, the workflow
-uploads PNGs as the **c4spec-rendered-diagrams** artifact on the Actions run.
-For pull requests from a branch in the same repository, it also posts or
-updates one inline Mermaid comment. For supported
-static views, one diagram shows green additions and dashed red removals.
-A relationship label edit shows both labels between the same endpoints.
-Layout and other visual changes that the overlay cannot represent use the
-Before and After renders. The workflow clears the comment when the renders
-match. On a fork pull request, open the **LikeC4 PR diagram changes** check
-and download the artifact from the run summary once GitHub allows the workflow
-to run. First-time contributors may need a maintainer to approve the run.
-Review the raw model patch in **Files changed** as well.
+C4Spec provides two first-class ways to generate visual PR diagram diffs — with
+**no C4Spec source checkout, no Python environment, and no copied renderer**:
 
-Set it up per repository using the [reference workflow](../.github/workflows/pr-model-diff.yml)
-and [renderer](../scripts/pr_model_diff.py) from the same reviewed C4Spec
-revision. In the render job, run `npm ci --omit=dev` in that C4Spec checkout
-to install the pinned compiler. Run its renderer from the consumer checkout
-with full Git history. Pass the C4Spec checkout's `node_modules/.bin/likec4`
-as `--compiler` and set `--model-dir` to each repository-relative LikeC4
-project directory. The renderer loads its helpers and the 1.61.0 pin from
-the C4Spec checkout. To render PNGs, install Mermaid with
-`npm ci --prefix scripts/diagram-tools --ignore-scripts` in the same C4Spec
-checkout, then use its `scripts/diagram-tools/node_modules/.bin/mmdc` with
-the runner’s Chrome. The Mermaid manifest and lockfile ship in the npm package.
-Run the renderer on the `pull_request` event with read-only contents
-permission and without persisted checkout credentials. Restrict the separate
-comment publishing job to same-repository pull requests.
+1. **Reusable GitHub Actions workflow** (recommended for GitHub repositories)
+2. **Direct CLI command** (`c4spec pr-diff`) for local previews or custom CI
+
+Both work identically for direct model edits (`basic` profile) and native
+proposals (`extended` profile). They compare committed models from the Git merge
+base and PR head, render green additions / red dashed removals for supported
+element views (falling back to Before / After for dynamic, deployment, or layout
+changes), summarize counts (`+added · ~modified · −removed`, `Showing N of M`
+inline), and always include the full set of diagrams in the downloadable
+**c4spec-rendered-diagrams** artifact (even when large or first-model PRs exceed
+GitHub's 60 KB comment limit). On zero visible changes, the publisher deletes
+any stale bot comment.
+
+### Option 1: Reusable GitHub Actions workflow
+
+Add one workflow file (for example `.github/workflows/c4spec-pr-diagrams.yml`)
+to your repository and pin a reviewed C4Spec tag or commit SHA:
+
+```yaml
+name: LikeC4 PR diagram changes
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  diagrams:
+    uses: slowickip/c4spec/.github/workflows/pr-diagram-review.yml@<tag-or-commit-sha>
+    with:
+      c4spec_version: 'latest' # pin an exact published version for reproducible CI
+      # Optional: space- or newline-separated model directories (defaults to auto-detection)
+      # model_dirs: architecture
+      # Optional: LikeC4 project ID for multi-project exports
+      # project: library
+      # Set false on self-hosted runners without Chrome to skip PNG rendering
+      render_pngs: true
+    permissions:
+      contents: read
+      pull-requests: write
+```
+
+Security and runner notes:
+- **Fork-safe read/write split:** The reusable workflow runs diagram comparison
+  and rendering in a read-only `prepare` job (`contents: read`,
+  `persist-credentials: false`), uploading the **c4spec-rendered-diagrams**
+  artifact so fork PRs still get downloadable renders without write credentials.
+  A separate `publish` job checks out **no PR code**, runs only on
+  same-repository PRs, verifies PR/run/base/head/byte-count metadata, and
+  updates or clears the single bot-owned comment without posting stale results.
+- **Runner requirements:** `ubuntu-24.04` provides `google-chrome` out of the
+  box for PNG rendering (`render_pngs: true`). On runners without Chrome, set
+  `render_pngs: false` to still publish inline Mermaid comments and the
+  Markdown/Mermaid artifact.
+
+### Option 2: Direct CLI (`c4spec pr-diff`)
+
+Run visual comparison locally or from any CI system:
+
+```bash
+c4spec pr-diff --base origin/main --head HEAD --out /tmp/c4spec-pr-diff
+```
+
+Pass `--model-dirs <dir1> <dir2>` for multiple model directories, `--project <id>`
+for multi-project exports, `--github-repo owner/repo --pr <n> --run-id <id>` for
+GitHub artifact links/metadata, and `--max-bytes <n>` (default `60000`) to test
+comment budgeting. The command writes `comment.md`, `metadata.json`, and (when
+changes exist) `diagrams.md`, `diagram-names.txt`, and `diagram-*.mmd` into
+`--out`.
+
 Skill installation and `c4spec init` leave workflow setup to the repository.
 
 ## Develop changes from the model

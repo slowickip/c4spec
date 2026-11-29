@@ -53,26 +53,26 @@
     {
       "element": "c4spec.cli",
       "path": "src/pr-diff.ts",
-      "state": "planned",
-      "note": "Planned TypeScript Mermaid overlay, comment prioritization/budgeting, and PNG input generator."
+      "state": "declared",
+      "note": "TypeScript Mermaid overlay, deterministic comment prioritization/budgeting, and PNG input generator."
     },
     {
       "element": "c4spec.prReview",
       "path": ".github/workflows/pr-diagram-review.yml",
-      "state": "planned",
-      "note": "Planned versioned reusable workflow (workflow_call) preserving read-only prepare and write-only publish."
+      "state": "declared",
+      "note": "Versioned reusable GitHub Actions workflow (workflow_call) preserving read-only prepare and write-only publish."
     },
     {
       "element": "c4spec.cli",
       "path": "test/pr-diff.test.js",
-      "state": "planned",
-      "note": "Planned unit and CLI tests covering incremental diffs, large first-model PRs, oversized single diagrams, non-ASCII UTF-8 byte limits, and zero-change cleanup."
+      "state": "declared",
+      "note": "Unit and end-to-end CLI tests covering incremental diffs, large first-model PRs, oversized single diagrams, non-ASCII UTF-8 byte limits, and zero-change cleanup. Run via npm test."
     },
     {
       "element": "c4spec.prReview",
       "path": "test/pr-diff.test.js",
-      "state": "planned",
-      "note": "Planned workflow-structure verification asserting read-only prepare / write-only publish separation."
+      "state": "declared",
+      "note": "Workflow-structure test verifying read-only prepare / write-only publish separation. Run via npm test."
     }
   ]
 }
