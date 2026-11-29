@@ -201,13 +201,13 @@ def build_overlay(asis_doc: dict, tobe_doc: dict, view_id: str, cli_view: dict) 
 
 
 def build_view_overlay(asis: dict, tobe: dict, view_id: str, title: str, *,
-                       reported: dict | None = None) -> Overlay:
+                       reported: dict | None = None, allow_unchanged: bool = False) -> Overlay:
     nodes, edges, counts = classify(asis, tobe)
     if reported is not None and counts != reported:
         raise UnsupportedFixture(
             f"{view_id}: derived deltas {counts} disagree with LikeC4 {reported}"
         )
-    if not any(counts["nodes"].values()) and not any(counts["edges"].values()):
+    if not allow_unchanged and not any(counts["nodes"].values()) and not any(counts["edges"].values()):
         raise UnsupportedFixture(f"{view_id}: no visible change to overlay")
     if len(nodes) > MAX_NODES or len(edges) > MAX_EDGES:
         raise UnsupportedFixture(

@@ -48,7 +48,8 @@ jobs:
           npm install --omit=dev --prefix "$temp/installed" "$temp"/*.tgz
           package="$temp/installed/node_modules/@slowickip/c4spec"
           for file in README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs/consumer-guide.md \
-            .github/workflows/pr-model-diff.yml scripts/pr_model_diff.py prototype/native-diff-first/inline_diff.py \
+            .github/workflows/pr-model-diff.yml .github/workflows/pr-diagram-review.yml \
+            scripts/pr_model_diff.py prototype/native-diff-first/inline_diff.py \
             scripts/diagram-tools/package.json scripts/diagram-tools/package-lock.json; do
             test -s "$package/$file"
           done

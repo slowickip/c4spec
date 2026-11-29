@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "id": "phase4-pr-visual-diff",
+  "intent": "Expose visual PR diagram comparison as a first-class TypeScript CLI command (c4spec pr-diff) and a versioned reusable GitHub Actions workflow (workflow_call), eliminating consumer Python and source-checkout requirements while adding deterministic large-PR summaries, prioritization, and byte-bounded Mermaid fences.",
+  "scope": [
+    "c4spec.cli",
+    "c4spec.prReview"
+  ],
+  "alternatives": [
+    {
+      "id": "ts-cli-and-reusable-workflow",
+      "title": "TypeScript c4spec pr-diff CLI subcommand + reusable GitHub Actions workflow",
+      "tradeoff": "Eliminates Python, dual checkouts, and copied renderer scripts for consumers; keeps read-only prepare and write-only publish strictly separated in one reusable workflow."
+    },
+    {
+      "id": "python-reusable-workflow-only",
+      "title": "Keep scripts/pr_model_diff.py behind a reusable GitHub Actions workflow",
+      "tradeoff": "Faster initial delivery, but retains Python runtime setup and duplicate overlay/export logic outside the published TypeScript CLI."
+    },
+    {
+      "id": "composite-action-only",
+      "title": "Publish a single composite GitHub Action without reusable workflow jobs",
+      "tradeoff": "Simpler single step, but cannot enforce the separate read-only prepare vs write-only publish job isolation needed for safe fork PR handling."
+    }
+  ],
+  "decision": "ts-cli-and-reusable-workflow",
+  "rationale": "Porting overlay and comment generation into @slowickip/c4spec gives consumers a single pinned CLI for local or CI use while a reusable workflow (workflow_call) preserves the read-only prepare / write-only publish security split in ~15 lines of consumer YAML.",
+  "constraints": [
+    {
+      "id": "pr-diff-comment-byte-bound-and-integrity",
+      "statement": "c4spec pr-diff MUST keep generated GitHub PR comments within the UTF-8 byte limit (60000 bytes), MUST never split a Mermaid fence, MUST report added/modified/removed counts plus N of M shown inline with a full artifact link, and MUST emit a useful summary and full artifact even when every diagram exceeds the inline limit.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
+    },
+    {
+      "id": "pr-review-read-write-job-isolation",
+      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and clears stale bot comments on zero visible changes.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.prReview"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/pr-diff.ts",
+      "state": "declared",
+      "note": "TypeScript Mermaid overlay, deterministic comment prioritization/budgeting, and PNG input generator."
+    },
+    {
+      "element": "c4spec.prReview",
+      "path": ".github/workflows/pr-diagram-review.yml",
+      "state": "declared",
+      "note": "Versioned reusable GitHub Actions workflow (workflow_call) preserving read-only prepare and write-only publish."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/pr-diff.test.js",
+      "state": "declared",
+      "note": "Unit and end-to-end CLI tests covering incremental diffs, large first-model PRs, oversized single diagrams, non-ASCII UTF-8 byte limits, and zero-change cleanup. Run via npm test."
+    },
+    {
+      "element": "c4spec.prReview",
+      "path": "test/pr-diff.test.js",
+      "state": "declared",
+      "note": "Workflow-structure test verifying read-only prepare / write-only publish separation. Run via npm test."
+    }
+  ]
+}

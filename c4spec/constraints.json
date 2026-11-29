@@ -74,6 +74,26 @@
       "verificationRefs": [
         "test/cli.test.js"
       ]
+    },
+    {
+      "id": "pr-diff-comment-byte-bound-and-integrity",
+      "statement": "c4spec pr-diff MUST keep generated GitHub PR comments within the UTF-8 byte limit (60000 bytes), MUST never split a Mermaid fence, MUST report added/modified/removed counts plus N of M shown inline with a full artifact link, and MUST emit a useful summary and full artifact even when every diagram exceeds the inline limit.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
+    },
+    {
+      "id": "pr-review-read-write-job-isolation",
+      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and clears stale bot comments on zero visible changes.",
+      "appliesTo": [
+        "c4spec.prReview"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
     }
   ]
 }

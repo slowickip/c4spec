@@ -1,0 +1,197 @@
+name: C4Spec reusable PR diagram review
+
+on:
+  workflow_call:
+    inputs:
+      c4spec_version:
+        description: 'Pinned @slowickip/c4spec version (e.g. 0.1.0-alpha.6 or latest)'
+        type: string
+        required: false
+        default: 'latest'
+      model_dirs:
+        description: 'Optional space- or newline-separated model directories (defaults to auto-detection)'
+        type: string
+        required: false
+        default: ''
+      project:
+        description: 'Optional LikeC4 project ID for multi-project exports'
+        type: string
+        required: false
+        default: ''
+      render_pngs:
+        description: 'Render downloadable PNG diagrams using Chrome and Mermaid CLI'
+        type: boolean
+        required: false
+        default: true
+      node_version:
+        description: 'Node.js version to install on the runner'
+        type: string
+        required: false
+        default: '22.23.3'
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    # Read-only job safe for fork pull requests: renders artifacts without PR write credentials.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node_version }}
+          package-manager-cache: false
+      - name: Compare committed LikeC4 diagrams with C4Spec CLI
+        id: compare
+        shell: bash
+        env:
+          C4SPEC_VERSION: ${{ inputs.c4spec_version }}
+          MODEL_DIRS: ${{ inputs.model_dirs }}
+          LIKEC4_PROJECT: ${{ inputs.project }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: | # zizmor: ignore[adhoc-packages]
+          set -euo pipefail
+          args=(
+            pr-diff
+            --base "$PR_BASE"
+            --head "$PR_HEAD"
+            --github-repo "$GITHUB_REPOSITORY"
+            --pr "$PR_NUMBER"
+            --run-id "$GITHUB_RUN_ID"
+            --out "$RUNNER_TEMP/c4spec-pr-model-diff"
+          )
+          if [ -n "$LIKEC4_PROJECT" ]; then
+            args+=(--project "$LIKEC4_PROJECT")
+          fi
+          if [ -n "$MODEL_DIRS" ]; then
+            read -r -a dirs <<< "$(printf '%s' "$MODEL_DIRS" | tr '\n' ' ')"
+            if [ "${#dirs[@]}" -gt 0 ]; then
+              args+=(--model-dirs "${dirs[@]}")
+            fi
+          fi
+          npx --yes "@slowickip/c4spec@${C4SPEC_VERSION}" "${args[@]}"
+          if test -f "$RUNNER_TEMP/c4spec-pr-model-diff/diagrams.md"; then
+            echo 'has_diagrams=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Render downloadable PNG diagrams
+        if: inputs.render_pngs && steps.compare.outputs.has_diagrams == 'true'
+        shell: bash
+        run: | # zizmor: ignore[adhoc-packages]
+          set -euo pipefail
+          PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
+          export PUPPETEER_EXECUTABLE_PATH
+          source="$RUNNER_TEMP/c4spec-pr-model-diff"
+          rendered="$RUNNER_TEMP/c4spec-rendered-diagrams"
+          mkdir -p "$rendered"
+          cp "$source/diagrams.md" "$rendered/diagrams.md"
+          while IFS= read -r name; do
+            npx --yes --package=@mermaid-js/mermaid-cli@12.2.0 -- mmdc \
+              -i "$source/$name.mmd" -o "$rendered/$name.png" -b white --scale 2 < /dev/null
+          done < "$source/diagram-names.txt"
+      - name: Package Markdown/Mermaid diagram artifact (when PNGs are disabled)
+        if: "!inputs.render_pngs && steps.compare.outputs.has_diagrams == 'true'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/c4spec-pr-model-diff"
+          rendered="$RUNNER_TEMP/c4spec-rendered-diagrams"
+          mkdir -p "$rendered"
+          cp "$source/diagrams.md" "$rendered/diagrams.md"
+          cp "$source"/*.mmd "$rendered/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.compare.outputs.has_diagrams == 'true'
+        with:
+          name: c4spec-rendered-diagrams
+          path: ${{ runner.temp }}/c4spec-rendered-diagrams/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Summarize diagram review
+        shell: bash
+        env:
+          HAS_DIAGRAMS: ${{ steps.compare.outputs.has_diagrams }}
+        run: |
+          if [ "$HAS_DIAGRAMS" = true ]; then
+            echo 'Download **c4spec-rendered-diagrams** from the artifacts on this run.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No visible LikeC4 diagram changes.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: c4spec-pr-model-diff
+          path: |
+            ${{ runner.temp }}/c4spec-pr-model-diff/comment.md
+            ${{ runner.temp }}/c4spec-pr-model-diff/metadata.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    # Write-only publisher: checks out no PR code, runs only for same-repository PRs.
+    needs: prepare
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: c4spec-pr-diagram-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: c4spec-pr-model-diff
+          path: ${{ runner.temp }}/c4spec-pr-model-diff/
+      - name: Update or clear the bot's visual LikeC4 comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/c4spec-pr-model-diff"
+          note="$folder/comment.md"
+          marker='<!-- c4spec-native-likec4-diff-review -->'
+          bytes="$(wc -c < "$note" | tr -d '[:space:]')"
+          test "$bytes" -le 60000
+          jq -e --arg repo "$GH_REPO" --argjson pr "$PR_NUMBER" \
+            --argjson run "$GITHUB_RUN_ID" --arg base "$PR_BASE" --arg head "$PR_HEAD" \
+            --argjson bytes "$bytes" \
+            '.repo == $repo and .pr == $pr and .runId == $run and
+             .base == $base and .head == $head and .commentBytes == $bytes' \
+            "$folder/metadata.json" >/dev/null
+          if [ "$bytes" -gt 0 ]; then
+            test "$(sed -n '1p' "$note")" = "$marker"
+            grep -qF "$PR_HEAD" "$note"
+            grep -Fxq "[Download rendered diagrams](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID#artifacts)" "$note"
+          fi
+
+          existing="$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- c4spec-native-likec4-diff-review -->"))) | .id' \
+            | sed -n '1p')"
+          if [ "$bytes" -eq 0 ] && [ -z "$existing" ]; then
+            exit 0
+          fi
+          live="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '[.state, .base.sha, .head.sha] | join(" ")')"
+          if [ "$live" != "open $PR_BASE $PR_HEAD" ]; then
+            echo "::notice::The PR changed while this run was in progress"
+            exit 0
+          fi
+          if [ "$bytes" -eq 0 ]; then
+            gh api --method DELETE "repos/$GH_REPO/issues/comments/$existing" >/dev/null
+          elif [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$GH_REPO/issues/comments/$existing" -F "body=@$note" >/dev/null
+          else
+            gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" -F "body=@$note" >/dev/null
+          fi
