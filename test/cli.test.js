@@ -277,3 +277,68 @@ test('native review previews, applies in scratch, and verifies the exact committ
   writeFileSync(review.review, JSON.stringify(packet));
   assert.match(cli(root, ['review', '--check-applied', review.review], 2).error, /differs from applying/);
 });
+
+test('diff and review support deployment-only relationships alongside logical ones', t => {
+  const temp = setup(t);
+  const root = join(temp, 'deployment-repo');
+  mkdirSync(root);
+  git(root, 'init', '-q');
+  git(root, 'config', 'user.email', 'test@example.invalid');
+  git(root, 'config', 'user.name', 'C4Spec test');
+  git(root, 'commit', '--allow-empty', '-qm', 'Empty baseline');
+  const base = git(root, 'rev-parse', 'HEAD');
+
+  const arch = join(root, 'architecture');
+  mkdirSync(arch);
+  const model = join(arch, 'model.c4');
+  const deploymentModel = (label, includeLogical = false) => `specification {
+  element app
+  deploymentNode host
+}
+model {
+  client = app 'Client' { description 'Sends requests.' }
+  server = app 'Server' { description 'Handles requests.' }
+  ${includeLogical ? "client -> server 'Logical API call'" : ''}
+}
+deployment {
+  left = host 'Left' { a = instanceOf client }
+  right = host 'Right' { b = instanceOf server }
+  ${label ? `left.a -> right.b '${label}'` : ''}
+}
+views {
+  deployment view runtime { include left.a, right.b }
+}
+`;
+  writeFileSync(model, deploymentModel('Calls in this environment'));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'Add deployment-only edge');
+
+  assert.equal(cli(root, ['validate']).valid, true);
+  const addedDiff = cli(root, ['diff', '--base', base]);
+  assert.equal(addedDiff.semantic.changed, true);
+  assert.equal(addedDiff.semantic.deploymentRelationships.added.length, 1);
+  assert.ok(addedDiff.semantic.views.added.includes('runtime'));
+  const bundle = join(temp, 'deployment-review');
+  const review = cli(root, ['review', '--base', base, '--out', bundle]);
+  assert.equal(review.valid, true);
+  assert.ok(existsSync(review.viewer));
+
+  const addedCommit = git(root, 'rev-parse', 'HEAD');
+  writeFileSync(model, deploymentModel('Calls over mTLS', true));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'Relabel deployment edge and add logical relation');
+  const mixedDiff = cli(root, ['diff', '--base', addedCommit]);
+  assert.equal(mixedDiff.semantic.changed, true);
+  assert.equal(mixedDiff.semantic.relationships.added.length, 1);
+  assert.equal(mixedDiff.semantic.deploymentRelationships.modified.length, 1);
+  assert.ok(mixedDiff.semantic.views.modified.includes('runtime'));
+
+  const mixedCommit = git(root, 'rev-parse', 'HEAD');
+  writeFileSync(model, deploymentModel('', true));
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'Remove deployment-only edge');
+  const removedDiff = cli(root, ['diff', '--base', mixedCommit]);
+  assert.equal(removedDiff.semantic.changed, true);
+  assert.equal(removedDiff.semantic.deploymentRelationships.removed.length, 1);
+  assert.ok(removedDiff.semantic.views.modified.includes('runtime'));
+});

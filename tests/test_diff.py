@@ -262,6 +262,66 @@ class DiffTests(unittest.TestCase):
         self.assertEqual(compare(self.base, deepcopy(self.base))["fingerprint"],
                          compare(self.base, deepcopy(self.base))["fingerprint"])
 
+    def test_deployment_only_and_mixed_view_edges(self):
+        logical = {"source": {"model": "client"}, "target": {"model": "server"}, "title": "Logical call"}
+        dep = {"source": {"deployment": "left.a"}, "target": {"deployment": "right.b"}, "title": "Calls here"}
+
+        def make(log_id="m1", dep_id="d1", dep_rel=dep, include_logical=False, include_dep=True):
+            rels = {log_id: logical} if include_logical else {}
+            dep_rels = {dep_id: dep_rel} if (include_dep and dep_rel) else {}
+            edges = []
+            if include_logical:
+                edges.append({"id": "e-log", "source": "left.a", "target": "right.b", "relations": [log_id]})
+            if include_dep and dep_rel:
+                edges.append({"id": "e-dep", "source": "left.a", "target": "right.b", "relations": [dep_id]})
+            return {
+                "projectId": "demo",
+                "elements": {"client": {"id": "client", "kind": "app", "title": "Client"},
+                             "server": {"id": "server", "kind": "app", "title": "Server"}},
+                "relations": rels,
+                "deployments": {"elements": {}, "relations": dep_rels},
+                "views": {"runtime": {"id": "runtime", "_type": "deployment",
+                                      "nodes": [{"id": "left.a"}, {"id": "right.b"}], "edges": edges}},
+            }
+
+        base = make(include_dep=False)
+        added = make(dep_id="dep-1")
+        reexported = make(dep_id="dep-999")
+        relabelled = make(dep_id="dep-2", dep_rel={**dep, "title": "Calls over mTLS"})
+        mixed = make(include_logical=True, include_dep=True)
+
+        add_res = compare(base, added)
+        self.assertEqual(len(add_res["deploymentRelationships"]["added"]), 1)
+        self.assertEqual(add_res["views"]["modified"], ["runtime"])
+
+        same_res = compare(added, reexported)
+        self.assertEqual(same_res["deploymentRelationships"]["added"], [])
+        self.assertEqual(same_res["views"]["modified"], [])
+
+        relabel_res = compare(added, relabelled)
+        self.assertEqual(len(relabel_res["deploymentRelationships"]["modified"]), 1)
+        self.assertEqual(relabel_res["views"]["modified"], ["runtime"])
+
+        remove_res = compare(added, base)
+        self.assertEqual(len(remove_res["deploymentRelationships"]["removed"]), 1)
+        self.assertEqual(remove_res["views"]["modified"], ["runtime"])
+
+        mixed_res = compare(added, mixed)
+        self.assertEqual(len(mixed_res["relationships"]["added"]), 1)
+        self.assertEqual(mixed_res["deploymentRelationships"]["added"], [])
+        self.assertEqual(mixed_res["views"]["modified"], ["runtime"])
+
+        conflicting = make(log_id="dup", dep_id="dup", include_logical=True, include_dep=True)
+        with self.assertRaisesRegex(ValueError, "conflicting relation ID"):
+            compare(base, conflicting)
+
+        dangling = make(include_dep=False)
+        dangling["views"]["runtime"]["edges"].append(
+            {"id": "e-bad", "source": "left.a", "target": "right.b", "relations": ["missing"]}
+        )
+        with self.assertRaisesRegex(ValueError, "missing model relation"):
+            compare(base, dangling)
+
 
 if __name__ == "__main__":
     unittest.main()

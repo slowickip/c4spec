@@ -33,6 +33,10 @@ function showDiff(report: ReturnType<typeof diffCommand>) {
     const { added, removed, modified } = report.semantic[key];
     console.log(key + ': +' + added.length + ' −' + removed.length + ' ~' + modified.length);
   }
+  const depRel = report.semantic.deploymentRelationships;
+  if (depRel.added.length || depRel.removed.length || depRel.modified.length) {
+    console.log('deployment relationships: +' + depRel.added.length + ' −' + depRel.removed.length + ' ~' + depRel.modified.length);
+  }
   console.log('Model source: ' + (report.sourceChanged ? 'changed' : 'unchanged'));
   for (const item of report.pendingDiffs) console.log('Pending native diff: ' + item.id);
   for (const hint of report.semantic.reviewHints) console.log('Review: ' + hint);

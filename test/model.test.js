@@ -92,3 +92,74 @@ test('project selection deduplicates equivalent exports and handles empty synthe
   assert.throws(() => selectProject([named, emptyDefault, nonEmptyDefaultLogical]), /Multiple LikeC4 projects/);
   assert.throws(() => selectProject([]), /Unexpected computed LikeC4 model export/);
 });
+
+test('deployment views resolve logical and deployment-only relations, detect changes, and reject invalid IDs', () => {
+  const logical = {
+    source: { model: 'client' },
+    target: { model: 'server' },
+    title: 'Logical call',
+  };
+  const dep = {
+    source: { deployment: 'left.a' },
+    target: { deployment: 'right.b' },
+    title: 'Calls in this environment',
+  };
+  function make({ logId = 'm1', depId = 'd1', depRel = dep, includeLogical = false, includeDep = true } = {}) {
+    const relations = includeLogical ? { [logId]: logical } : {};
+    const depRelations = includeDep && depRel ? { [depId]: depRel } : {};
+    const viewEdges = [];
+    if (includeLogical) {
+      viewEdges.push({ id: 'e-log', source: 'left.a', target: 'right.b', title: logical.title, relations: [logId] });
+    }
+    if (includeDep && depRel) {
+      viewEdges.push({ id: 'e-dep', source: 'left.a', target: 'right.b', title: depRel.title, relations: [depId] });
+    }
+    return {
+      projectId: 'project',
+      elements: { client: { id: 'client', kind: 'app', title: 'Client' }, server: { id: 'server', kind: 'app', title: 'Server' } },
+      relations,
+      deployments: { elements: {}, relations: depRelations },
+      views: { runtime: { id: 'runtime', _type: 'deployment', nodes: [{ id: 'left.a' }, { id: 'right.b' }], edges: viewEdges } },
+    };
+  }
+
+  const base = make({ includeDep: false });
+  const added = make({ depId: 'dep-1' });
+  const reexported = make({ depId: 'dep-999' });
+  const relabelled = make({ depId: 'dep-2', depRel: { ...dep, title: 'Calls over mTLS' } });
+  const mixed = make({ includeLogical: true, includeDep: true });
+
+  const addDiff = compareModels(base, added);
+  assert.equal(addDiff.changed, true);
+  assert.equal(addDiff.deploymentRelationships.added.length, 1);
+  assert.deepEqual(addDiff.deploymentRelationships.added[0].relationship.source, { deployment: 'left.a' });
+  assert.deepEqual(addDiff.views.modified, ['runtime']);
+
+  assert.equal(compareModels(added, reexported).changed, false);
+
+  const relabelDiff = compareModels(added, relabelled);
+  assert.equal(relabelDiff.changed, true);
+  assert.equal(relabelDiff.deploymentRelationships.modified.length, 1);
+  assert.equal(relabelDiff.deploymentRelationships.modified[0].fieldChanges.title.after, 'Calls over mTLS');
+  assert.deepEqual(relabelDiff.views.modified, ['runtime']);
+
+  const removeDiff = compareModels(added, base);
+  assert.equal(removeDiff.changed, true);
+  assert.equal(removeDiff.deploymentRelationships.removed.length, 1);
+  assert.deepEqual(removeDiff.views.modified, ['runtime']);
+
+  const mixedDiff = compareModels(added, mixed);
+  assert.equal(mixedDiff.changed, true);
+  assert.equal(mixedDiff.relationships.added.length, 1);
+  assert.equal(mixedDiff.deploymentRelationships.added.length, 0);
+  assert.deepEqual(mixedDiff.views.modified, ['runtime']);
+
+  // Conflicting relation ID present in both logical and deployment maps must fail.
+  const conflicting = make({ logId: 'dup', depId: 'dup', includeLogical: true, includeDep: true });
+  assert.throws(() => compareModels(base, conflicting), /conflicting relation ID/);
+
+  // Dangling relation ID must still fail.
+  const dangling = make({ includeDep: false });
+  dangling.views.runtime.edges.push({ id: 'e-bad', source: 'left.a', target: 'right.b', relations: ['missing-id'] });
+  assert.throws(() => compareModels(base, dangling), /absent relation/);
+});

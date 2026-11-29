@@ -124,7 +124,7 @@ function namedChanges(before: ModelRecords, after: ModelRecords) {
   };
 }
 
-function viewSemantics(view: JsonObject, lookup: ModelRecords): JsonObject {
+function viewSemantics(view: JsonObject, modelRelations: ModelRecords, deploymentRelations: ModelRecords = {}): JsonObject {
   const edgeIds = new Map<string, JsonObject>();
   const normalizedEdges = viewRecords(view.edges ?? []).map(edge => {
     if (typeof edge.id !== 'string' || edgeIds.has(edge.id)) {
@@ -135,8 +135,14 @@ function viewSemantics(view: JsonObject, lookup: ModelRecords): JsonObject {
       throw new InputError('Unexpected computed view relation references');
     }
     const relationKeys = refs.map(id => {
-      if (!Object.hasOwn(lookup, id)) throw new InputError('View references an absent relation: ' + id);
-      return canonical(pick(lookup[id], relations));
+      const inModel = Object.hasOwn(modelRelations, id);
+      const inDeployment = Object.hasOwn(deploymentRelations, id);
+      if (inModel && inDeployment) {
+        throw new InputError('View references a conflicting relation ID in both model and deployment relations: ' + id);
+      }
+      if (inModel) return canonical({ scope: 'model', ...pick(modelRelations[id], relations) });
+      if (inDeployment) return canonical({ scope: 'deployment', ...pick(deploymentRelations[id], relations) });
+      throw new InputError('View references an absent relation: ' + id);
     }).sort();
     const value = { ...pick(edge, edges), relations: relationKeys };
     edgeIds.set(edge.id, value);
@@ -213,11 +219,15 @@ function relationshipChanges(before: ModelRecords, after: ModelRecords) {
 }
 
 function snapshot(model: ComputedModel) {
+  const deploymentRelations = model.deployments?.relations ?? {};
   return {
     projectId: model.projectId,
     elements: Object.fromEntries(Object.entries(model.elements).map(([id, item]) => [id, pick(item, elements)])),
-    views: Object.fromEntries(Object.entries(model.views).map(([id, item]) => [id, viewSemantics(item, model.relations)])),
+    views: Object.fromEntries(Object.entries(model.views).map(([id, item]) => [
+      id, viewSemantics(item, model.relations, deploymentRelations),
+    ])),
     relations: Object.values(model.relations).map(item => canonical(pick(item, relations))).sort(),
+    deploymentRelations: Object.values(deploymentRelations).map(item => canonical(pick(item, relations))).sort(),
   };
 }
 
@@ -229,11 +239,15 @@ export function compareModels(base: ComputedModel, head: ComputedModel) {
     projectId: head.projectId,
     elements: namedChanges(before.elements, after.elements),
     relationships: relationshipChanges(base.relations, head.relations),
+    deploymentRelationships: relationshipChanges(
+      base.deployments?.relations ?? {},
+      head.deployments?.relations ?? {},
+    ),
     views: namedChanges(before.views, after.views),
     fingerprint: 'sha256:' + sha256(canonical({ before, after })),
   };
   const kinds = ['added', 'removed', 'modified'] as const;
-  const changed = (['elements', 'relationships', 'views'] as const).some(section =>
+  const changed = (['elements', 'relationships', 'deploymentRelationships', 'views'] as const).some(section =>
     kinds.some(change => result[section][change].length));
   const indexChanged = kinds.some(change => result.views[change].includes('index'));
   const reviewHints = indexChanged
