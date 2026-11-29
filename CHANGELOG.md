@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-alpha.6
+
+### Patch Changes
+
+- [#25](https://github.com/slowickip/c4spec/pull/25) [`673b8e2`](https://github.com/slowickip/c4spec/commit/673b8e2662a4a44342abe48d3eadb93588c5f365) Thanks [@slowickip](https://github.com/slowickip)! - Upgrade `c4spec validate` with kind-aware C4 advisories (custom software kinds, `#behavior` exemptions, accurate `implementation_detail` identifier matching, deployment relationship checks, `specification` notation checks, `#infrastructure` in L1/L2/L3 checks, L1→L2 continuity, static visibility, picker prefix duplication, dynamic complexity/label length advisories) and AST-level no-op `include`/`exclude` predicate detection with deployment ancestor hints.
+
+- [#27](https://github.com/slowickip/c4spec/pull/27) [`24fb536`](https://github.com/slowickip/c4spec/commit/24fb536d82c37a23eefbf272bd8d6a083fa8ea94) Thanks [@slowickip](https://github.com/slowickip)! - Add first-class `c4spec pr-diff` CLI visual diagram comparison and a versioned reusable GitHub Actions workflow (`.github/workflows/pr-diagram-review.yml`) with deterministic large-PR summaries, view prioritization, UTF-8 byte budgeting, and read-only/write-only fork PR isolation.
+
 ## 0.1.0-alpha.5
 
 ### Patch Changes
