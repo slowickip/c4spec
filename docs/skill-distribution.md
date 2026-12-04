@@ -26,7 +26,7 @@ skill directories or agent links flagged by `init` before retrying.
 From the consuming project, point the pinned skills CLI at a reviewed checkout:
 
 ```bash
-npx --yes skills@1.9.0 add /path/to/c4spec --skill '*' -a claude-code -a codex -a opencode -y
+npx --yes skills@1.10.1 add /path/to/c4spec --skill '*' -a claude-code -a codex -a opencode -y
 ```
 
 `-y` makes the install noninteractive, `-a` selects agents, and `--skill '*'`
@@ -42,7 +42,7 @@ From the consumer repository, select the shared guidance and the maintenance
 skill from the same reviewed checkout:
 
 ```bash
-npx --yes skills@1.9.0 add /path/to/c4spec --skill c4spec c4spec-maintain -a opencode -y
+npx --yes skills@1.10.1 add /path/to/c4spec --skill c4spec c4spec-maintain -a opencode -y
 ```
 
 Select your agent with `-a` (for example `codex`, `opencode`, or `claude-code`).
@@ -94,5 +94,5 @@ shared `c4spec` skill also contains the Python checks and schemas.
 
 ```bash
 python3 -m unittest discover -s tests -v     # classification, links, fallback, kept edits
-npx --yes skills@1.9.0 add /path/to/c4spec --skill '*' -a claude-code -y --list   # what the CLI sees
+npx --yes skills@1.10.1 add /path/to/c4spec --skill '*' -a claude-code -y --list   # what the CLI sees
 ```
