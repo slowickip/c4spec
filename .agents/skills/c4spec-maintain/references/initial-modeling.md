@@ -50,9 +50,13 @@ commit it as a hand-maintained Markdown file or traceability matrix.**
 2. Add **L3 — Component**, **deployment** (showing init containers, CronJobs,
    sidecars and persistent volumes where relevant), **lifecycle** (`#behavior`)
    and **dynamic sequence** views where they answer concrete questions.
-3. Give each primary user-facing use case or operator procedure a dynamic
-   sequence view covering its meaningful `alt`/`opt`/failure/approval branches
-   (for example rejection, retry, human approval or cancellation).
+3. Add dynamic sequence views sparingly for complex, multi-step, or recurring
+   interactions covering their meaningful `alt`/`opt`/failure/approval branches
+   (for example rejection, retry, human approval or cancellation). Give simple
+   request–response paths a structural edge rather than a dedicated sequence,
+   and when multiple workflows share the same approval or release sub-flow,
+   give that shared decision one owning detail view linked with `navigateTo`
+   instead of repeating every step (see [model-revision.md](model-revision.md)).
 4. When replacing existing diagrams, verify that every evidence-backed
    relationship survives and explicitly report any discrepancies found.
 5. Keep structural L1/L2/L3 views clean by excluding `#behavior` lifecycles and

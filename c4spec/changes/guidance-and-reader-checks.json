@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "guidance-and-reader-checks",
+  "intent": "Prioritize the consuming repository's CLI pin and document latest vs alpha channels (#35), document browser-reachable repository evidence links for the LikeC4 viewer (#36), add a whole-model revision/simplification route to c4spec-maintain (#37), and correct PNG --notation/--description legend guidance with a reader-level visual check (#39). Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/SKILL.md",
+      "state": "declared",
+      "note": "Prioritizes consumer CLI pin, explains latest vs alpha channels, and asks to report observed C4Spec and LikeC4 versions."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/references/c4-governance.md",
+      "state": "declared",
+      "note": "Corrects PNG notation legend guidance (--notation/--description/--notation-position/--notation-text) while preserving Mermaid legend caveat and browser-reachable link guidance."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/references/likec4/cli.md",
+      "state": "declared",
+      "note": "Documents export png --notation, --notation-position, --notation-text, and --description flags."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/references/likec4/model.md",
+      "state": "declared",
+      "note": "Replaces bare relative ADR links with browser-reachable URLs and documents navigateTo vs descriptionFile vs viewer-clickable links."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec-maintain/SKILL.md",
+      "state": "declared",
+      "note": "Adds whole-model revision route, pin-first CLI selection, PNG --notation guidance, and reader-level visual verification checklist."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec-maintain/references/model-revision.md",
+      "state": "declared",
+      "note": "Guides whole-model simplification without losing behavior: evidence inventory, one owning view per decision, trivial-path edges, linked contracts, and stable IDs."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "tests/test_skill_sources.py",
+      "state": "declared",
+      "note": "Regression tests verifying skill and reference updates for #35, #36, #37, and #39."
+    }
+  ]
+}

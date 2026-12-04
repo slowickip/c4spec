@@ -29,6 +29,12 @@ proposals, requirements and implementation.
   report an ephemeral coverage table in chat and cover main use cases,
   background work and entry points instead of applying minimal incremental
   defaults.
+- **Reviewing or simplifying an existing model as a whole (coverage, overlap,
+  and readability)?** Load
+  [references/model-revision.md](references/model-revision.md) before cutting
+  or merging views so you preserve real behavior (rejection, recovery,
+  cancellation), pick one owning view per consequential decision at a given
+  level of detail, and keep stable view IDs where the reader's question survives.
 
 ## Author clean, navigable models
 
@@ -48,8 +54,11 @@ proposals, requirements and implementation.
 - Review **navigation and notation** as well as content: organize views with
   `views 'Folder' { ... }`, `order`, and `navigateTo`, verify drill-down from
   overview to detail, narrow crowded overviews, set `notation` on custom kinds,
-  and keep a concise notation key in one orienting `README` when sharing static
-  exports.
+  export standalone PNGs with `--notation` (and `--description` when helpful),
+  and keep a concise notation key in one orienting `README` when sharing
+  Mermaid or unannotated exports. Use browser-reachable URLs for `link`
+  properties (commit permalinks, branch URLs, or published/served docs—not bare
+  relative filesystem paths that break in the web viewer).
 - Enforce **one owner per fact**: do not create parallel Markdown guides or
   hand-maintained requirement-to-view traceability matrices; report
   spec/code/manifest discrepancies to the user as findings rather than parking
@@ -58,17 +67,38 @@ proposals, requirements and implementation.
 
 ## Check and present the result
 
-- Run the canonical model check with the C4Spec CLI:
-  `c4spec validate --model-dir <path>` (or `npx --yes @slowickip/c4spec@latest validate --model-dir <path>`,
-  or your project's pinned `@slowickip/c4spec@<version>`), which runs both pinned LikeC4
-  compilation and C4Spec's advisory checks without Python. In a skills-only
-  setup without the CLI, run the project's pinned `likec4 validate <path>`
-  (compile-only). Pass `--project <project-id>` when selecting among multiple
-  LikeC4 projects (use the LikeC4 project ID, not the directory name).
-- Preview affected views, including views that reuse edited graph facts. Read
-  the Git source diff to check selectors and confirm the scope. For committed
-  changes, use `c4spec diff --base <base-ref>` when available.
-- Report the affected views, evidence, checks run and open questions. If the
+- Run the canonical model check using the **consuming repository's pinned CLI
+  first** (from its CI workflow, `package.json`/lockfile, or tool manifest) and
+  report the actual observed C4Spec and LikeC4 versions (`c4spec version`). Do
+  not silently substitute a different global binary or edit the consumer's pin.
+  If the repository has no C4Spec pin yet, pick an explicit version—noting that
+  npm `latest` points to the bootstrap release while `alpha` tracks current
+  prereleases (`npx --yes @slowickip/c4spec@<version> validate --model-dir <path>`)—and
+  record the exact version you ran. In a skills-only setup without the CLI, run
+  the project's pinned `likec4 validate <path>` (compile-only). Pass
+  `--project <project-id>` when selecting among multiple LikeC4 projects (use
+  the LikeC4 project ID, not the directory name).
+- Perform a **reader-level visual check** whenever a browser or image renderer
+  is available:
+  1. Open the overview in the interactive preview at a laptop viewport and
+     follow at least one `navigateTo` drill-down.
+  2. In dynamic sequence views, click **Start** to confirm step `notes` reveal
+     cleanly and check that the normal path, loops, and interruptions are
+     distinguishable without guessing from color or zooming until labels become
+     unreadable.
+  3. Open any exported standalone PNG (`export png --notation --description`) at
+     reading size to verify labels, description, and the **Notation** panel are
+     legible. Distinguish what a static PNG communicates (structure, labels,
+     notation panel, description) from what requires the interactive viewer
+     (drill-down navigation, **Start** step notes, clickable element details).
+  4. Remember that `--skip-layout` JSON checks membership and a PR visual diff
+     shows change, but neither establishes that a newcomer can read the result.
+     Report exactly what you inspected; if no browser or renderer is available,
+     state explicitly what remains unverified.
+- Read the Git source diff to check selectors and confirm the scope. For
+  committed changes, use `c4spec diff --base <base-ref>` when available.
+- Report the affected views, observed tool versions, evidence, checks run, what
+  was visually inspected (or remains unverified), and open questions. If the
   project has the C4Spec GitHub Actions workflow installed, it compares the
   rendered diagrams from the committed PR revisions and presents changes
   independently of how the model edit was authored.
