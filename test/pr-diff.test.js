@@ -316,3 +316,222 @@ test('reusable PR diagram review workflow preserves read-only prepare and write-
   assert.match(publishSection, /test "\$bytes" -le 60000/);
   assert.match(publishSection, /--method DELETE/);
 });
+
+test('c4spec pr-diff keeps visual marks on renamed view and identifies presentation-only edits (#40)', t => {
+  const temp = setup(t);
+  const root = join(temp, 'library');
+  mkdirSync(join(root, 'architecture'), { recursive: true });
+  run('git', ['init', '-qb', 'main'], root);
+  run('git', ['config', 'user.email', 'test@example.invalid'], root);
+  run('git', ['config', 'user.name', 'Test'], root);
+
+  const file = join(root, 'architecture', 'library.c4');
+  const makeModel = (title, includes, layout = 'LeftRight') => `specification { element system }
+model {
+  library = system 'Library'
+  catalog = system 'Book catalog'
+  reminders = system 'Reminder service'
+  library -> catalog 'Checks stock'
+  library -> reminders 'Requests a reminder'
+}
+views {
+  view index {
+    title '${title}'
+    include ${includes}
+    autoLayout ${layout}
+  }
+}
+`;
+
+  writeFileSync(file, makeModel('Catalog context', 'library, catalog', 'LeftRight'));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Base'], root);
+  const cBase = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  // 1. Rename + add reminders to view (reproduction from #40)
+  writeFileSync(file, makeModel('Reader services', 'library, catalog, reminders', 'LeftRight'));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Rename and include reminders'], root);
+  const cRenameAdd = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  const outRenameAdd = join(temp, 'out-rename-add');
+  run(process.execPath, [bin, 'pr-diff', '--base', cBase, '--head', cRenameAdd, '--out', outRenameAdd], root);
+  const commentRenameAdd = readFileSync(join(outRenameAdd, 'comment.md'), 'utf8');
+  const diagramsRenameAdd = readFileSync(join(outRenameAdd, 'diagrams.md'), 'utf8');
+  for (const text of [commentRenameAdd, diagramsRenameAdd]) {
+    assert.match(text, /Catalog context → Reader services/);
+    assert.match(text, /- \+ Reminder service/);
+    assert.match(text, /- \+ Library → Reminder service: Requests a reminder/);
+  }
+  // Keeps single visual overlay with green marks instead of unmarked Before/After
+  assert.match(commentRenameAdd, /stroke:#3fb950/);
+  assert.doesNotMatch(commentRenameAdd, /Reader services · Before/);
+
+  // 2. Rename-only (presentation change only, no topology change)
+  writeFileSync(file, makeModel('Library services', 'library, catalog, reminders', 'LeftRight'));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Rename only'], root);
+  const cRenameOnly = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  const outRenameOnly = join(temp, 'out-rename-only');
+  run(process.execPath, [bin, 'pr-diff', '--base', cRenameAdd, '--head', cRenameOnly, '--out', outRenameOnly], root);
+  const commentRenameOnly = readFileSync(join(outRenameOnly, 'comment.md'), 'utf8');
+  assert.match(commentRenameOnly, /Presentation change only \(no topology change\)/);
+  assert.match(commentRenameOnly, /Reader services → Library services/);
+  assert.doesNotMatch(commentRenameOnly, /Library services · Before/);
+
+  // 3. Layout-only change (presentation change only, no topology change)
+  writeFileSync(file, makeModel('Library services', 'library, catalog, reminders', 'TopBottom'));
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Layout only'], root);
+  const cLayoutOnly = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  const outLayoutOnly = join(temp, 'out-layout-only');
+  run(process.execPath, [bin, 'pr-diff', '--base', cRenameOnly, '--head', cLayoutOnly, '--out', outLayoutOnly], root);
+  const commentLayoutOnly = readFileSync(join(outLayoutOnly, 'comment.md'), 'utf8');
+  assert.match(commentLayoutOnly, /Presentation change only \(no topology change\)/);
+  assert.match(commentLayoutOnly, /Layout: LeftRight → TopBottom/);
+});
+
+test('c4spec pr-diff explains fallback changes for dynamic sequences, deployment moves/ambiguity, and large deltas (#40)', t => {
+  const temp = setup(t);
+  const root = join(temp, 'multi');
+  mkdirSync(join(root, 'architecture'), { recursive: true });
+  run('git', ['init', '-qb', 'main'], root);
+  run('git', ['config', 'user.email', 'test@example.invalid'], root);
+  run('git', ['config', 'user.name', 'Test'], root);
+
+  const file = join(root, 'architecture', 'model.c4');
+  const baseModel = `specification {
+  element person
+  element system
+  element container
+  deploymentNode env
+  deploymentNode zone
+}
+model {
+  patron = person 'Patron'
+  lib = system 'Library' {
+    api = container 'Library API' { description 'Handles requests.' }
+    db = container 'Catalog DB' { description 'Stores records.' }
+    api -> db 'Reads catalog'
+  }
+  patron -> lib.api 'Uses'
+}
+deployment {
+  prod = env 'Production' {
+    zoneA = zone 'Zone A' {
+      instanceOf lib.api
+    }
+    zoneB = zone 'Zone B' {
+      instanceOf lib.db
+    }
+    zoneC = zone 'Zone C' {
+    }
+  }
+}
+views {
+  view overview {
+    title 'Overview'
+    include patron, lib.api, lib.db
+    autoLayout LeftRight
+  }
+  dynamic view reserve {
+    title 'Reserve a book'
+    patron -> lib.api 'Submit request'
+    lib.api -> lib.db 'Save hold'
+    lib.db -> lib.api 'Confirm hold'
+    lib.api -> patron 'Send receipt'
+  }
+  deployment view prodDep {
+    title 'Production deployment'
+    include prod.**
+  }
+}
+`;
+  writeFileSync(file, baseModel);
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Base multi-view model'], root);
+  const c1 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  // Commit 2:
+  // - Insert ONE step in the middle of dynamic view (later steps shift numbers but must NOT be marked changed)
+  // - Move single lib.api instance unambiguously from Zone A -> Zone B
+  // - Change element style shape in overview (forces element fallback to Before/After with textual delta)
+  const c2Model = baseModel
+    .replace("api = container 'Library API' { description 'Handles requests.' }", "api = container 'Library API' { description 'Handles requests.'; style { shape browser } }")
+    .replace(
+      "    patron -> lib.api 'Submit request'\n    lib.api -> lib.db 'Save hold'",
+      "    patron -> lib.api 'Submit request'\n    lib.api -> lib.db 'Check availability'\n    lib.api -> lib.db 'Save hold'",
+    )
+    .replace(
+      "    zoneA = zone 'Zone A' {\n      instanceOf lib.api\n    }\n    zoneB = zone 'Zone B' {\n      instanceOf lib.db\n    }",
+      "    zoneA = zone 'Zone A' {\n    }\n    zoneB = zone 'Zone B' {\n      instanceOf lib.api\n      instanceOf lib.db\n    }",
+    );
+  writeFileSync(file, c2Model);
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Insert step, move instance, change shape'], root);
+  const c2 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  const out2 = join(temp, 'out-2');
+  run(process.execPath, [
+    bin, 'pr-diff', '--base', c1, '--head', c2,
+    '--github-repo', 'org/lib', '--run-id', '77', '--out', out2,
+  ], root);
+  const comment2 = readFileSync(join(out2, 'comment.md'), 'utf8');
+  const diagrams2 = readFileSync(join(out2, 'diagrams.md'), 'utf8');
+
+  for (const text of [comment2, diagrams2]) {
+    // Sequence: inserted step reported, shifted later steps NOT falsely listed as changed
+    assert.match(text, /- \+ Library API → Catalog DB: Check availability/);
+    assert.doesNotMatch(text, /- [−+~] Library API → Catalog DB: Save hold/);
+    assert.doesNotMatch(text, /- [−+~] Catalog DB → Library API: Confirm hold/);
+    assert.doesNotMatch(text, /- [−+~] Library API → Patron: Send receipt/);
+    // Deployment: unambiguous move reported cleanly (even when single remaining zone collapses in view)
+    assert.match(text, /- ~ Moved Library API: Zone A → Zone B/);
+    // Element fallback: style change explained above Before/After
+    assert.match(text, /- ~ Library API \(style\)/);
+  }
+
+  // Commit 3: Ambiguous deployment change (remove 1 from Zone B, add 2 in Zone A and Zone C -> must NOT assert move)
+  const c3Model = c2Model
+    .replace(
+      "    zoneA = zone 'Zone A' {\n    }\n    zoneB = zone 'Zone B' {\n      instanceOf lib.api\n      instanceOf lib.db\n    }\n    zoneC = zone 'Zone C' {\n    }",
+      "    zoneA = zone 'Zone A' {\n      instanceOf lib.api\n    }\n    zoneB = zone 'Zone B' {\n      instanceOf lib.db\n    }\n    zoneC = zone 'Zone C' {\n      instanceOf lib.api\n    }",
+    );
+  writeFileSync(file, c3Model);
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Ambiguous replica split'], root);
+  const c3 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  const out3 = join(temp, 'out-3');
+  run(process.execPath, [bin, 'pr-diff', '--base', c2, '--head', c3, '--out', out3], root);
+  const comment3 = readFileSync(join(out3, 'comment.md'), 'utf8');
+  assert.doesNotMatch(comment3, /Moved Library API/);
+  assert.match(comment3, /- − Library API \(in Zone B\)/);
+  assert.match(comment3, /- \+ Library API \(in Zone A\)/);
+  assert.match(comment3, /- \+ Library API \(in Zone C\)/);
+
+  // Commit 4: Large fallback delta (> MAX_INLINE_DELTA_ITEMS) truncates inline with artifact link while full artifact retains all items
+  const extraSteps = Array.from({ length: 16 }, (_, i) => `    patron -> lib.api 'Extra step ${i + 1}'`).join('\n');
+  const c4Model = c3Model.replace(
+    "    lib.api -> patron 'Send receipt'",
+    `    lib.api -> patron 'Send receipt'\n${extraSteps}`,
+  );
+  writeFileSync(file, c4Model);
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Add 16 dynamic steps'], root);
+  const c4 = run('git', ['rev-parse', 'HEAD'], root).trim();
+
+  const out4 = join(temp, 'out-4');
+  const res4 = JSON.parse(run(process.execPath, [
+    bin, '--json', 'pr-diff', '--base', c3, '--head', c4,
+    '--github-repo', 'org/lib', '--run-id', '88', '--out', out4,
+  ], root));
+  const comment4 = readFileSync(join(out4, 'comment.md'), 'utf8');
+  const diagrams4 = readFileSync(join(out4, 'diagrams.md'), 'utf8');
+  assert.ok(res4.commentBytes <= DEFAULT_MAX_COMMENT_BYTES);
+  assert.match(comment4, /… and 4 more changes \(see \[full delta in artifact\]\(https:\/\/github\.com\/org\/lib\/actions\/runs\/88#artifacts\)\)/);
+  assert.doesNotMatch(comment4, /- \+ Patron → Library API: Extra step 16/);
+  assert.match(diagrams4, /- \+ Patron → Library API: Extra step 16/);
+});

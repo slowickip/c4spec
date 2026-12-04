@@ -116,6 +116,16 @@
         "test/validation.test.js",
         "test/cli.test.js"
       ]
+    },
+    {
+      "id": "pr-diff-modified-view-delta-and-presentation-clarity",
+      "statement": "c4spec pr-diff MUST keep visual overlay marks when an element view's title changes with unchanged layout, identify title/layout-only edits explicitly as presentation-only without topology changes, emit a compact +, −, ~ textual delta above Before/After fallbacks (using LCS for sequence steps so shifted steps are not flagged, reporting unambiguous deployment moves while using remove/add for ambiguous changes), and truncate large inline deltas with a link to the full untruncated delta in the artifact.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
     }
   ]
 }

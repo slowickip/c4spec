@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "pr-diff-fallback-delta",
+  "intent": "Preserve visual overlay marks when an element view's title changes with unchanged layout, distinguish presentation-only edits (title/layout) from topology changes, and emit compact +, −, ~ textual deltas above Before/After fallbacks for element, dynamic sequence (LCS-based), and deployment (unambiguous move vs remove/add) views with inline truncation linking to the full artifact (#40). Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "constraints": [
+    {
+      "id": "pr-diff-modified-view-delta-and-presentation-clarity",
+      "statement": "c4spec pr-diff MUST keep visual overlay marks when an element view's title changes with unchanged layout, identify title/layout-only edits explicitly as presentation-only without topology changes, emit a compact +, −, ~ textual delta above Before/After fallbacks (using LCS for sequence steps so shifted steps are not flagged, reporting unambiguous deployment moves while using remove/add for ambiguous changes), and truncate large inline deltas with a link to the full untruncated delta in the artifact.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/pr-diff.ts",
+      "state": "declared",
+      "note": "Adds describeViewDelta (element, LCS dynamic sequence, deployment move/ambiguity), formatDeltaSection with MAX_INLINE_DELTA_ITEMS truncation and fullBlock artifact support, and keeps visual overlays across title changes while explicitly labeling presentation-only edits."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/pr-diff.test.js",
+      "state": "declared",
+      "note": "End-to-end tests covering library rename+addition overlay, rename-only and layout-only edits, dynamic sequence step insertion, unambiguous vs ambiguous deployment moves, and large-delta inline truncation vs full artifact."
+    }
+  ]
+}
