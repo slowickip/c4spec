@@ -10,6 +10,7 @@ import {
 
 export const PR_DIFF_MARKER = '<!-- c4spec-native-likec4-diff-review -->';
 export const DEFAULT_MAX_COMMENT_BYTES = 60_000;
+export const MAX_INLINE_DELTA_ITEMS = 12;
 const MAX_NODES = 40;
 const MAX_EDGES = 80;
 
@@ -26,6 +27,7 @@ interface ViewRecord {
   autoLayout?: { direction?: string };
   nodes: Record<string, unknown>[];
   edges: Record<string, unknown>[];
+  flow?: unknown[];
 }
 
 interface DiagramSnapshot {
@@ -85,6 +87,7 @@ export interface ChangedViewBlock {
   kind: ViewChangeKind;
   isEntry: boolean;
   block: string;
+  fullBlock?: string;
 }
 
 export interface PrDiffOptions {
@@ -678,12 +681,478 @@ function isEntryView(viewId: string, rawTitle: string): boolean {
   return /^L1\s*[—–-]/.test(leaf);
 }
 
+interface ViewDelta {
+  presentation: string[];
+  changes: string[];
+  layoutChanged: boolean;
+  titleChanged: boolean;
+}
+
+interface DynamicStep {
+  context: string;
+  source: string;
+  target: string;
+  dir: string;
+  label: string;
+  notes: string;
+  key: string;
+}
+
+function layoutLabel(autoLayout?: { direction?: string }): string {
+  const dir = autoLayout?.direction;
+  if (!dir) return 'default';
+  const names: Record<string, string> = {
+    TB: 'TopBottom',
+    BT: 'BottomTop',
+    LR: 'LeftRight',
+    RL: 'RightLeft',
+  };
+  return names[dir] ?? dir;
+}
+
+function nodeDisplayName(node: Record<string, unknown>, fallbackId: string): string {
+  const title = typeof node.title === 'string' && node.title.trim() ? node.title.trim() : fallbackId;
+  return escapeHeading(title);
+}
+
+function nodeChangedFields(left: Record<string, unknown>, right: Record<string, unknown>): string[] {
+  const fields: string[] = [];
+  if (left.title !== right.title) fields.push('title');
+  if (left.kind !== right.kind) fields.push('kind');
+  if (left.notation !== right.notation) fields.push('notation');
+  if (JSON.stringify(Array.isArray(left.tags) ? left.tags : []) !== JSON.stringify(Array.isArray(right.tags) ? right.tags : [])) {
+    fields.push('tags');
+  }
+  if (asText(left.description) !== asText(right.description)) fields.push('description');
+  if (left.shape !== right.shape || left.color !== right.color) fields.push('style');
+  return fields;
+}
+
+function formatEdgeDelta(
+  prefix: '+' | '−' | '~',
+  srcTitle: string,
+  tgtTitle: string,
+  label: string,
+  extra = '',
+): string {
+  const cleanLabel = label.trim() ? `: ${escapeHeading(label.trim())}` : '';
+  return `${prefix} ${escapeHeading(srcTitle)} → ${escapeHeading(tgtTitle)}${cleanLabel}${extra}`;
+}
+
+function describeEdgeListChanges(
+  leftEdges: Record<string, unknown>[],
+  rightEdges: Record<string, unknown>[],
+  before: DiagramSnapshot,
+  after: DiagramSnapshot,
+  nodeTitle: (id: string) => string,
+  sourceMap?: Map<string, string>,
+): string[] {
+  const changes: string[] = [];
+  const normalizeId = (id: string) => sourceMap?.get(id) ?? id;
+  const group = (edges: Record<string, unknown>[], mapIds: boolean) => {
+    const out = new Map<string, Record<string, unknown>[]>();
+    for (const edge of edges) {
+      const src = mapIds ? normalizeId(String(edge.source)) : String(edge.source);
+      const tgt = mapIds ? normalizeId(String(edge.target)) : String(edge.target);
+      const key = `${src}\0${tgt}`;
+      const list = out.get(key) ?? [];
+      list.push(edge);
+      out.set(key, list);
+    }
+    return out;
+  };
+  const leftMap = group(leftEdges, true);
+  const rightMap = group(rightEdges, false);
+  const keys = [...new Set([...leftMap.keys(), ...rightMap.keys()])].sort();
+
+  for (const key of keys) {
+    const [srcId, tgtId] = key.split('\0');
+    const srcTitle = nodeTitle(srcId);
+    const tgtTitle = nodeTitle(tgtId);
+    const left = [...(leftMap.get(key) ?? [])];
+    const right = [...(rightMap.get(key) ?? [])];
+
+    // Expand collapsed [...] edges when present on either side.
+    if (left.length === 1 && right.length === 1 &&
+        (left[0].label === COLLAPSED_LABEL || right[0].label === COLLAPSED_LABEL)) {
+      const beforeRels = resolveEdgeRelations(left[0], before);
+      const afterRels = resolveEdgeRelations(right[0], after);
+      if (beforeRels && afterRels) {
+        const { unchanged, removed, added } = diffUnderlyingRelations(beforeRels, afterRels);
+        const dupes = duplicateRelationTitles([...unchanged, ...removed, ...added]);
+        for (const rel of removed) {
+          changes.push(formatEdgeDelta('−', srcTitle, tgtTitle, formatUnderlyingLabel(rel, String(left[0].source), String(left[0].target), dupes)));
+        }
+        for (const rel of added) {
+          changes.push(formatEdgeDelta('+', srcTitle, tgtTitle, formatUnderlyingLabel(rel, String(right[0].source), String(right[0].target), dupes)));
+        }
+        continue;
+      }
+    }
+
+    for (const edge of [...left]) {
+      const idx = right.findIndex(c => (c.label ?? '') === (edge.label ?? ''));
+      if (idx === -1) continue;
+      const match = right[idx];
+      if (edgeSignature(edge) !== edgeSignature(match)) {
+        const label = typeof match.label === 'string' ? match.label : '';
+        changes.push(formatEdgeDelta('~', srcTitle, tgtTitle, label, ' (style/details updated)'));
+      }
+      left.splice(left.indexOf(edge), 1);
+      right.splice(idx, 1);
+    }
+
+    if (left.length === 1 && right.length === 1) {
+      const oldLabel = typeof left[0].label === 'string' && left[0].label.trim() ? left[0].label.trim() : '(unlabeled)';
+      const newLabel = typeof right[0].label === 'string' && right[0].label.trim() ? right[0].label.trim() : '(unlabeled)';
+      changes.push(`~ ${escapeHeading(srcTitle)} → ${escapeHeading(tgtTitle)}: ${escapeHeading(oldLabel)} → ${escapeHeading(newLabel)}`);
+      continue;
+    }
+
+    for (const edge of left) {
+      if (edge.label === COLLAPSED_LABEL) {
+        const rels = resolveEdgeRelations(edge, before);
+        if (rels) {
+          const dupes = duplicateRelationTitles(rels);
+          for (const rel of rels) {
+            changes.push(formatEdgeDelta('−', srcTitle, tgtTitle, formatUnderlyingLabel(rel, String(edge.source), String(edge.target), dupes)));
+          }
+          continue;
+        }
+      }
+      changes.push(formatEdgeDelta('−', srcTitle, tgtTitle, typeof edge.label === 'string' ? edge.label : ''));
+    }
+    for (const edge of right) {
+      if (edge.label === COLLAPSED_LABEL) {
+        const rels = resolveEdgeRelations(edge, after);
+        if (rels) {
+          const dupes = duplicateRelationTitles(rels);
+          for (const rel of rels) {
+            changes.push(formatEdgeDelta('+', srcTitle, tgtTitle, formatUnderlyingLabel(rel, String(edge.source), String(edge.target), dupes)));
+          }
+          continue;
+        }
+      }
+      changes.push(formatEdgeDelta('+', srcTitle, tgtTitle, typeof edge.label === 'string' ? edge.label : ''));
+    }
+  }
+  return changes;
+}
+
+function flattenDynamicSteps(view: ViewRecord): DynamicStep[] {
+  const edgeById = new Map(view.edges.map(e => [String(e.id), e]));
+  const makeStep = (edge: Record<string, unknown>, context: string): DynamicStep => {
+    const source = String(edge.source ?? '');
+    const target = String(edge.target ?? '');
+    const dir = typeof edge.dir === 'string' ? edge.dir : '';
+    const label = typeof edge.label === 'string' ? edge.label.trim() : '';
+    const notes = asText(edge.notes).trim();
+    const key = JSON.stringify([context, source, target, dir, label, notes]);
+    return { context, source, target, dir, label, notes, key };
+  };
+  const steps: DynamicStep[] = [];
+  if (Array.isArray(view.flow) && view.flow.length > 0) {
+    const visit = (items: unknown[], contextParts: string[]) => {
+      for (const item of items) {
+        if (typeof item === 'string') {
+          const edge = edgeById.get(item);
+          if (edge) steps.push(makeStep(edge, contextParts.join(' / ')));
+        } else if (isObject(item) && Array.isArray(item.flow)) {
+          const blockType = typeof item._type === 'string' ? item._type : 'block';
+          const blockTitle = typeof item.title === 'string' && item.title.trim() ? `: ${item.title.trim()}` : '';
+          visit(item.flow, [...contextParts, `${blockType}${blockTitle}`]);
+        }
+      }
+    };
+    visit(view.flow, []);
+  }
+  if (!steps.length) {
+    for (const edge of view.edges) steps.push(makeStep(edge, ''));
+  }
+  return steps;
+}
+
+function lcsMatches<T extends { key: string }>(left: T[], right: T[]): [number, number][] {
+  const m = left.length;
+  const n = right.length;
+  if (m === 0 || n === 0) return [];
+  if (m * n > 250_000) {
+    // Greedy fallback for very large sequences to keep memory/time bounded.
+    const pairs: [number, number][] = [];
+    let j = 0;
+    for (let i = 0; i < m && j < n; i++) {
+      const found = right.findIndex((item, idx) => idx >= j && item.key === left[i].key);
+      if (found !== -1) {
+        pairs.push([i, found]);
+        j = found + 1;
+      }
+    }
+    return pairs;
+  }
+  const dp: Uint32Array[] = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = left[i].key === right[j].key
+        ? dp[i + 1][j + 1] + 1
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const pairs: [number, number][] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (left[i].key === right[j].key) {
+      pairs.push([i, j]);
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      i++;
+    } else {
+      j++;
+    }
+  }
+  return pairs;
+}
+
+function describeDynamicDelta(before: DiagramSnapshot, after: DiagramSnapshot): string[] {
+  const changes: string[] = [];
+  const beforeNodes = new Map(before.view.nodes.map(n => [String(n.id), n]));
+  const afterNodes = new Map(after.view.nodes.map(n => [String(n.id), n]));
+  const titleOf = (id: string) => {
+    const node = afterNodes.get(id) ?? beforeNodes.get(id);
+    return typeof node?.title === 'string' && node.title.trim() ? node.title.trim() : id;
+  };
+  for (const [id, node] of beforeNodes) {
+    if (!afterNodes.has(id)) changes.push(`− Participant: ${nodeDisplayName(node, id)}`);
+  }
+  for (const [id, node] of afterNodes) {
+    if (!beforeNodes.has(id)) changes.push(`+ Participant: ${nodeDisplayName(node, id)}`);
+  }
+
+  const leftSteps = flattenDynamicSteps(before.view);
+  const rightSteps = flattenDynamicSteps(after.view);
+  const matches = [...lcsMatches(leftSteps, rightSteps), [leftSteps.length, rightSteps.length] as [number, number]];
+  const formatStep = (prefix: '+' | '−', step: DynamicStep) => {
+    const ctx = step.context ? `[${escapeHeading(step.context)}] ` : '';
+    return `${prefix} ${ctx}${escapeHeading(titleOf(step.source))} → ${escapeHeading(titleOf(step.target))}${step.label ? `: ${escapeHeading(step.label)}` : ''}`;
+  };
+
+  let prevL = 0;
+  let prevR = 0;
+  for (const [matchL, matchR] of matches) {
+    const removed = leftSteps.slice(prevL, matchL);
+    const added = rightSteps.slice(prevR, matchR);
+    if (removed.length === 1 && added.length === 1 &&
+        removed[0].context === added[0].context &&
+        removed[0].source === added[0].source &&
+        removed[0].target === added[0].target &&
+        removed[0].dir === added[0].dir) {
+      const ctx = added[0].context ? `[${escapeHeading(added[0].context)}] ` : '';
+      const src = escapeHeading(titleOf(added[0].source));
+      const tgt = escapeHeading(titleOf(added[0].target));
+      if (removed[0].label !== added[0].label) {
+        const oldL = escapeHeading(removed[0].label || '(unlabeled)');
+        const newL = escapeHeading(added[0].label || '(unlabeled)');
+        changes.push(`~ ${ctx}${src} → ${tgt}: ${oldL} → ${newL}`);
+      } else {
+        changes.push(`~ ${ctx}${src} → ${tgt}${added[0].label ? `: ${escapeHeading(added[0].label)}` : ''} (notes updated)`);
+      }
+    } else {
+      for (const step of removed) changes.push(formatStep('−', step));
+      for (const step of added) changes.push(formatStep('+', step));
+    }
+    prevL = matchL + 1;
+    prevR = matchR + 1;
+  }
+  return changes;
+}
+
+function describeDeploymentDelta(before: DiagramSnapshot, after: DiagramSnapshot): string[] {
+  const changes: string[] = [];
+  const beforeNodes = new Map(before.view.nodes.map(n => [String(n.id), n]));
+  const afterNodes = new Map(after.view.nodes.map(n => [String(n.id), n]));
+  const rawTitle = (map: Map<string, Record<string, unknown>>, snap: DiagramSnapshot, id: string) => {
+    const node = map.get(id) ?? snap.elements?.[id];
+    return typeof node?.title === 'string' && node.title.trim() ? node.title.trim() : id;
+  };
+  const resolvedParentId = (id: string, node: Record<string, unknown>): string | undefined => {
+    if (typeof node.parent === 'string' && node.parent) return node.parent;
+    const dot = id.lastIndexOf('.');
+    return dot > 0 ? id.slice(0, dot) : undefined;
+  };
+  const parentTitle = (map: Map<string, Record<string, unknown>>, snap: DiagramSnapshot, id: string, node: Record<string, unknown>) => {
+    const parentId = resolvedParentId(id, node);
+    return parentId ? rawTitle(map, snap, parentId) : undefined;
+  };
+
+  const removedNodes: [string, Record<string, unknown>][] = [];
+  const addedNodes: [string, Record<string, unknown>][] = [];
+  for (const [id, left] of beforeNodes) {
+    const right = afterNodes.get(id);
+    if (!right) {
+      removedNodes.push([id, left]);
+    } else if (nodeSignature(left) !== nodeSignature(right) || left.parent !== right.parent) {
+      if (left.title !== right.title) {
+        changes.push(`~ ${nodeDisplayName(left, id)} → ${nodeDisplayName(right, id)}`);
+      } else {
+        const fields = nodeChangedFields(left, right);
+        if (left.parent !== right.parent) fields.push('parent');
+        changes.push(`~ ${nodeDisplayName(right, id)}${fields.length ? ` (${fields.join(', ')})` : ''}`);
+      }
+    }
+  }
+  for (const [id, right] of afterNodes) {
+    if (!beforeNodes.has(id)) addedNodes.push([id, right]);
+  }
+
+  const isInstance = (node: Record<string, unknown>) =>
+    node.kind === 'instance' && typeof node.modelRef === 'string' && node.modelRef.length > 0;
+
+  const removedByRef = new Map<string, [string, Record<string, unknown>][]>();
+  const addedByRef = new Map<string, [string, Record<string, unknown>][]>();
+  const removedNonInstance: [string, Record<string, unknown>][] = [];
+  const addedNonInstance: [string, Record<string, unknown>][] = [];
+
+  for (const entry of removedNodes) {
+    if (isInstance(entry[1])) {
+      const ref = String(entry[1].modelRef);
+      const list = removedByRef.get(ref) ?? [];
+      list.push(entry);
+      removedByRef.set(ref, list);
+    } else {
+      removedNonInstance.push(entry);
+    }
+  }
+  for (const entry of addedNodes) {
+    if (isInstance(entry[1])) {
+      const ref = String(entry[1].modelRef);
+      const list = addedByRef.get(ref) ?? [];
+      list.push(entry);
+      addedByRef.set(ref, list);
+    } else {
+      addedNonInstance.push(entry);
+    }
+  }
+
+  const movedIds = new Map<string, string>();
+  const allRefs = [...new Set([...removedByRef.keys(), ...addedByRef.keys()])].sort();
+  for (const ref of allRefs) {
+    const rem = removedByRef.get(ref) ?? [];
+    const add = addedByRef.get(ref) ?? [];
+    // Report a move ONLY when identity is unambiguous (exactly 1 removed and 1 added for this modelRef).
+    if (rem.length === 1 && add.length === 1 &&
+        resolvedParentId(rem[0][0], rem[0][1]) !== resolvedParentId(add[0][0], add[0][1])) {
+      const [oldId, oldNode] = rem[0];
+      const [newId, newNode] = add[0];
+      const oldParent = parentTitle(beforeNodes, before, oldId, oldNode) ?? '(root)';
+      const newParent = parentTitle(afterNodes, after, newId, newNode) ?? '(root)';
+      changes.push(`~ Moved ${nodeDisplayName(newNode, newId)}: ${escapeHeading(oldParent)} → ${escapeHeading(newParent)}`);
+      movedIds.set(oldId, newId);
+    } else {
+      for (const [id, node] of rem) {
+        const parent = parentTitle(beforeNodes, before, id, node);
+        changes.push(`− ${nodeDisplayName(node, id)}${parent ? ` (in ${escapeHeading(parent)})` : ''}`);
+      }
+      for (const [id, node] of add) {
+        const parent = parentTitle(afterNodes, after, id, node);
+        changes.push(`+ ${nodeDisplayName(node, id)}${parent ? ` (in ${escapeHeading(parent)})` : ''}`);
+      }
+    }
+  }
+
+  for (const [id, node] of removedNonInstance) {
+    const parent = parentTitle(beforeNodes, before, id, node);
+    changes.push(`− ${nodeDisplayName(node, id)}${parent ? ` (in ${escapeHeading(parent)})` : ''}`);
+  }
+  for (const [id, node] of addedNonInstance) {
+    const parent = parentTitle(afterNodes, after, id, node);
+    changes.push(`+ ${nodeDisplayName(node, id)}${parent ? ` (in ${escapeHeading(parent)})` : ''}`);
+  }
+
+  const nodeTitle = (id: string) => afterNodes.has(id)
+    ? rawTitle(afterNodes, after, id)
+    : rawTitle(beforeNodes, before, id);
+  changes.push(...describeEdgeListChanges(before.view.edges, after.view.edges, before, after, nodeTitle, movedIds));
+  return changes;
+}
+
+function describeElementDelta(before: DiagramSnapshot, after: DiagramSnapshot): string[] {
+  const changes: string[] = [];
+  const oldView = visibleGraph(before.view);
+  const newView = visibleGraph(after.view);
+  const beforeNodes = new Map(oldView.nodes.map(n => [String(n.id), n]));
+  const afterNodes = new Map(newView.nodes.map(n => [String(n.id), n]));
+  const rawTitle = (id: string) => {
+    const node = afterNodes.get(id) ?? beforeNodes.get(id);
+    return typeof node?.title === 'string' && node.title.trim() ? node.title.trim() : id;
+  };
+
+  for (const [id, left] of beforeNodes) {
+    const right = afterNodes.get(id);
+    if (!right) {
+      changes.push(`− ${nodeDisplayName(left, id)}`);
+    } else if (nodeSignature(left) !== nodeSignature(right)) {
+      if (left.title !== right.title) {
+        const extra = nodeChangedFields(left, right).filter(f => f !== 'title');
+        changes.push(`~ ${nodeDisplayName(left, id)} → ${nodeDisplayName(right, id)}${extra.length ? ` (${extra.join(', ')})` : ''}`);
+      } else {
+        const fields = nodeChangedFields(left, right);
+        changes.push(`~ ${nodeDisplayName(right, id)}${fields.length ? ` (${fields.join(', ')})` : ''}`);
+      }
+    }
+  }
+  for (const [id, right] of afterNodes) {
+    if (!beforeNodes.has(id)) changes.push(`+ ${nodeDisplayName(right, id)}`);
+  }
+
+  changes.push(...describeEdgeListChanges(oldView.edges, newView.edges, before, after, rawTitle));
+  return changes;
+}
+
+function describeViewDelta(before: DiagramSnapshot, after: DiagramSnapshot): ViewDelta {
+  const presentation: string[] = [];
+  const beforeTitle = before.view.title || before.view.id;
+  const afterTitle = after.view.title || after.view.id;
+  const titleChanged = beforeTitle !== afterTitle;
+  if (titleChanged) {
+    presentation.push(`~ Title: ${escapeHeading(beforeTitle)} → ${escapeHeading(afterTitle)}`);
+  }
+  const layoutChanged = JSON.stringify(before.view.autoLayout ?? null) !== JSON.stringify(after.view.autoLayout ?? null);
+  if (layoutChanged) {
+    presentation.push(`~ Layout: ${escapeHeading(layoutLabel(before.view.autoLayout))} → ${escapeHeading(layoutLabel(after.view.autoLayout))}`);
+  }
+  const viewType = after.view._type ?? before.view._type ?? 'element';
+  const changes = viewType === 'dynamic'
+    ? describeDynamicDelta(before, after)
+    : viewType === 'deployment'
+      ? describeDeploymentDelta(before, after)
+      : describeElementDelta(before, after);
+  return { presentation, changes, layoutChanged, titleChanged };
+}
+
+function formatDeltaSection(delta: ViewDelta, maxItems?: number, artifactUrl?: string): string {
+  const all = [...delta.presentation, ...delta.changes];
+  if (!all.length) return '';
+  const presentationOnly = delta.changes.length === 0 && delta.presentation.length > 0;
+  const header = presentationOnly ? '_Presentation change only (no topology change):_\n' : '**Changes in this view:**\n';
+  if (maxItems !== undefined && all.length > maxItems) {
+    const shown = all.slice(0, maxItems).map(item => `- ${item}`).join('\n');
+    const remaining = all.length - maxItems;
+    const more = artifactUrl
+      ? `see [full delta in artifact](${artifactUrl})`
+      : 'see full delta in artifact';
+    return `${header}${shown}\n- … and ${remaining} more ${remaining === 1 ? 'change' : 'changes'} (${more})`;
+  }
+  return `${header}${all.map(item => `- ${item}`).join('\n')}`;
+}
+
 function renderSingleChange(
   before: DiagramSnapshot | undefined,
   after: DiagramSnapshot | undefined,
   viewId: string,
   rawTitle: string,
   labelPrefix = '',
+  artifactUrl?: string,
 ): ChangedViewBlock | undefined {
   const safeTitle = labelPrefix
     ? `${escapeHeading(rawTitle)} · ${escapeHeading(labelPrefix)}`
@@ -726,9 +1195,29 @@ function renderSingleChange(
 
   if (!before || !after || (before.mermaid === after.mermaid && !hasCollapsedEdgeChange(before, after))) return undefined;
 
-  if (before.view._type === 'element' && after.view._type === 'element' &&
-      before.view.title === after.view.title &&
-      JSON.stringify(before.view.autoLayout ?? null) === JSON.stringify(after.view.autoLayout ?? null)) {
+  const delta = describeViewDelta(before, after);
+  const inlineDelta = formatDeltaSection(delta, MAX_INLINE_DELTA_ITEMS, artifactUrl);
+  const fullDelta = formatDeltaSection(delta);
+
+  // Explicit presentation-only edits (title rename or layout direction change without topology changes).
+  if (delta.changes.length === 0 && delta.presentation.length > 0) {
+    if (!delta.layoutChanged) {
+      return {
+        viewId, title: safeTitle, kind: 'modified', isEntry: entry,
+        block: `**${safeTitle}**\n\n${inlineDelta}\n\n${mermaidBlock(after.mermaid)}`,
+        fullBlock: `**${safeTitle}**\n\n${fullDelta}\n\n${mermaidBlock(after.mermaid)}`,
+      };
+    }
+    const snapshots = `**${safeTitle} · Before**\n\n${mermaidBlock(before.mermaid)}\n**${safeTitle} · After**\n\n${mermaidBlock(after.mermaid)}`;
+    return {
+      viewId, title: safeTitle, kind: 'modified', isEntry: entry,
+      block: `${inlineDelta}\n\n${snapshots}`,
+      fullBlock: `${fullDelta}\n\n${snapshots}`,
+    };
+  }
+
+  // Element views with unchanged layout keep visual marks even when the view title changed.
+  if (before.view._type === 'element' && after.view._type === 'element' && !delta.layoutChanged) {
     try {
       const overlay = buildModifiedOverlay(before, after, viewId, safeTitle);
       const states = new Set([...overlay.nodes.map(n => n.state), ...overlay.edges.map(e => e.state)]);
@@ -737,18 +1226,28 @@ function renderSingleChange(
       if (states.has('removed')) legendParts.push('− Red dashed outlines show removals');
       const legend = legendParts.join(' · ');
       const heading = legend ? `**${safeTitle}** · ${legend}` : `**${safeTitle}**`;
+      const diagram = renderOutlined(overlay, before, after);
+      if (delta.titleChanged) {
+        return {
+          viewId, title: safeTitle, kind: 'modified', isEntry: entry,
+          block: `${heading}\n\n${inlineDelta}\n\n${diagram}`,
+          fullBlock: `${heading}\n\n${fullDelta}\n\n${diagram}`,
+        };
+      }
       return {
         viewId, title: safeTitle, kind: 'modified', isEntry: entry,
-        block: `${heading}\n\n${renderOutlined(overlay, before, after)}`,
+        block: `${heading}\n\n${diagram}`,
       };
     } catch (error) {
       if (!(error instanceof UnsupportedOverlay)) throw error;
     }
   }
 
+  const snapshots = `**${safeTitle} · Before**\n\n${mermaidBlock(before.mermaid)}\n**${safeTitle} · After**\n\n${mermaidBlock(after.mermaid)}`;
   return {
     viewId, title: safeTitle, kind: 'modified', isEntry: entry,
-    block: `**${safeTitle} · Before**\n\n${mermaidBlock(before.mermaid)}\n**${safeTitle} · After**\n\n${mermaidBlock(after.mermaid)}`,
+    block: inlineDelta ? `${inlineDelta}\n\n${snapshots}` : snapshots,
+    fullBlock: fullDelta ? `${fullDelta}\n\n${snapshots}` : snapshots,
   };
 }
 
@@ -782,6 +1281,7 @@ function collectDiagramMap(dir: string, output: string, project?: string): Map<s
           autoLayout: isObject(rawView.autoLayout) ? rawView.autoLayout as { direction?: string } : undefined,
           nodes: Array.isArray(rawView.nodes) ? rawView.nodes.filter(isObject) : [],
           edges: Array.isArray(rawView.edges) ? rawView.edges.filter(isObject) : [],
+          flow: Array.isArray(rawView.flow) ? rawView.flow : undefined,
         };
         result.set(stem, { mermaid: readFileSync(full, 'utf8').trim(), view, relations, elements });
       }
@@ -818,6 +1318,7 @@ function diffMaps(
   before: Map<string, DiagramSnapshot>,
   after: Map<string, DiagramSnapshot>,
   labelPrefix = '',
+  artifactUrl?: string,
 ): ChangedViewBlock[] {
   const ids = [...new Set([...before.keys(), ...after.keys()])].sort();
   const blocks: ChangedViewBlock[] = [];
@@ -825,7 +1326,7 @@ function diffMaps(
     const left = before.get(id);
     const right = after.get(id);
     const rawTitle = (right ?? left)!.view.title || id;
-    const change = renderSingleChange(left, right, id, rawTitle, labelPrefix);
+    const change = renderSingleChange(left, right, id, rawTitle, labelPrefix, artifactUrl);
     if (change) blocks.push(change);
   }
   return blocks;
@@ -878,7 +1379,7 @@ export function renderPrComment(
   const artifactLine = opts.githubRepo && opts.runId
     ? `[Download rendered diagrams](https://github.com/${opts.githubRepo}/actions/runs/${opts.runId}#artifacts)\n\n`
     : '';
-  const full = headerBase + `Summary: ${summaryParts} (${ordered.length} total)\n\n` + ordered.map(b => b.block).join('\n');
+  const full = headerBase + `Summary: ${summaryParts} (${ordered.length} total)\n\n` + ordered.map(b => b.fullBlock ?? b.block).join('\n');
 
   const buildComment = (included: ChangedViewBlock[], omitted: ChangedViewBlock[]) => {
     const shownLine = omitted.length
@@ -957,6 +1458,13 @@ export function prDiffCommand(options: PrDiffOptions) {
   const outDir = resolve(options.out);
   mkdirSync(outDir, { recursive: true });
 
+  const githubRepo = options.githubRepo ?? process.env.GITHUB_REPOSITORY;
+  const rawRunId = options.runId ?? (process.env.GITHUB_RUN_ID ? Number(process.env.GITHUB_RUN_ID) : undefined);
+  const validRunId = rawRunId && Number.isInteger(rawRunId) && rawRunId > 0 ? rawRunId : undefined;
+  const artifactUrl = githubRepo && validRunId
+    ? `https://github.com/${githubRepo}/actions/runs/${validRunId}#artifacts`
+    : undefined;
+
   const blocks = scratch(temp => {
     assertCompiler(root);
     const collected: ChangedViewBlock[] = [];
@@ -968,24 +1476,23 @@ export function prDiffCommand(options: PrDiffOptions) {
       const headSnap = modelSnapshot(root, head, modelDir, join(work, 'head'));
       const before = collectStates(baseSnap, join(work, 'base-views'), options.project);
       const after = collectStates(headSnap, join(work, 'head-views'), options.project);
-      collected.push(...diffMaps(before.current, after.current));
+      collected.push(...diffMaps(before.current, after.current, '', artifactUrl));
       const proposalNames = [...new Set([...before.proposals.keys(), ...after.proposals.keys()])].sort();
       for (const name of proposalNames) {
         collected.push(...diffMaps(
           before.proposals.get(name) ?? after.current,
           after.proposals.get(name) ?? after.current,
           `Proposal ${name}`,
+          artifactUrl,
         ));
       }
     }
     return collected;
   });
 
-  const githubRepo = options.githubRepo ?? process.env.GITHUB_REPOSITORY;
-  const runId = options.runId ?? (process.env.GITHUB_RUN_ID ? Number(process.env.GITHUB_RUN_ID) : undefined);
   const rendered = renderPrComment(blocks, {
     githubRepo,
-    runId: runId && Number.isInteger(runId) && runId > 0 ? runId : undefined,
+    runId: validRunId,
     mergeBase,
     head,
     maxBytes: options.maxBytes,
@@ -1004,7 +1511,7 @@ export function prDiffCommand(options: PrDiffOptions) {
   const metadata = {
     repo: githubRepo ?? null,
     pr: options.pr ?? null,
-    runId: runId && Number.isInteger(runId) && runId > 0 ? runId : null,
+    runId: validRunId ?? null,
     base: requestedBase,
     mergeBase,
     head,
