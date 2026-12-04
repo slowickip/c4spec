@@ -14,7 +14,7 @@ and visual comparison.
   architectural specification.
 
 **Alpha preview.** The CLI supports single-repository
-projects using Git, bundled LikeC4 **1.61.0**, and Node.js **22.23.3 or
+projects using Git, bundled LikeC4 **1.61.1**, and Node.js **22.23.3 or
 later in the 22.x line**, **24.x**, or **26.x**.
 
 ## Install and try the CLI
@@ -125,7 +125,7 @@ the expected applied model. C4Spec rehearses the application in scratch.
 To finish the scratch exercise, apply and verify the proposal:
 
 ```bash
-npm exec --yes --package=likec4@1.61.0 -- likec4 diff apply notifications architecture
+npm exec --yes --package=likec4@1.61.1 -- likec4 diff apply notifications architecture
 git add architecture/model.c4
 git commit -m "Apply the notification integration"
 c4spec validate
@@ -151,7 +151,7 @@ view ID stable when changing its title. [C4 modeling guidance](docs/c4-governanc
 ## Model-first workflow
 
 The model-first phase skills are **experimental** and installed via `--profile extended`.
-For repositories pinned to **LikeC4 1.61.0**, propose an architecture change
+For repositories pinned to **LikeC4 1.61.1**, propose an architecture change
 as a named **native `diff` in the existing `.c4` source on a Git branch**.
 The current model remains **As-is**; the LikeC4 viewer shows **As-is /
 Changes (red removals, green additions) / To-be**. There is **no mandatory
@@ -182,7 +182,7 @@ Validate first: `diff list` alone can exit successfully for invalid syntax.
    PR and merge. **`c4spec-continue`** resumes from Git and any pending diffs.
 
 For projects pinned to LikeC4 1.60.0, edit the model directly on a Git branch and
-compare the exported models. Native proposals require 1.61.0.
+compare the exported models. Native proposals require 1.61.1.
 
 ## Install skills separately
 
@@ -195,7 +195,7 @@ npx --yes skills@1.10.1 add slowickip/c4spec --skill c4spec c4spec-maintain -a c
 Use `--skill '*'` for the extended set. To pin an installation, use
 `slowickip/c4spec@<full-commit-sha>` and check `skills-lock.json`. The shared C4Spec skill includes its maintained
 [LikeC4 DSL/CLI guidance](.agents/skills/c4spec/references/likec4/README.md).
-**Validated compiler: exactly 1.61.0**; newer releases require compatibility
+**Validated compiler: exactly 1.61.1**; newer releases require compatibility
 validation and any necessary skill/script adjustments before adoption.
 No separate upstream skill is required.
 

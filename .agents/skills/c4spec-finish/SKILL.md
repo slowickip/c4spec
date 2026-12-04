@@ -19,7 +19,7 @@ and the actual implementation/test evidence.
 - A documentation correction that accurately reflects already-existing code
   may be complete without new implementation, but establish that with source
   evidence and human review; don't claim runtime observation from YAML.
-- With LikeC4 1.61.0 native diff workflow, inspect `diff list` before merging
+- With LikeC4 1.61.1 native diff workflow, inspect `diff list` before merging
   an **implemented** architecture change: the reviewed named diff should have
   been applied, with its temporary block removed and the real model updated.
   Do not merge an unapplied to-be diff as current implemented architecture.

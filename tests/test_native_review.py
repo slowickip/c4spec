@@ -47,7 +47,7 @@ class NativeReviewTests(unittest.TestCase):
     def compiler(self, cli, cwd, *args):
         path = Path(cwd) / "model.c4"
         if args == ("--version",):
-            return "1.61.0\n"
+            return "1.61.1\n"
         if args[0] == "validate":
             if self.invalid:
                 raise native.InputError("Invalid native diff syntax")

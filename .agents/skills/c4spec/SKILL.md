@@ -28,11 +28,11 @@ GitHub PR diagram review shows visible render changes.
 
 ## LikeC4 compatibility and bundled guidance
 
-**Validated LikeC4 version: 1.61.0.** Newer releases are unverified until
+**Validated LikeC4 version: 1.61.1.** Newer releases are unverified until
 C4Spec runs compatibility checks and updates its owned skills/scripts for the
 candidate feature set. Do not infer compatibility from a version range or
 silently upgrade a consumer. The 1.60.0 example covers direct model edits.
-Use 1.61.0 for native proposals.
+Use 1.61.1 for native proposals.
 
 Read [the bundled LikeC4 guide](references/likec4/README.md) before authoring
 models or running the CLI, then load its relevant topic references. C4Spec

@@ -11,7 +11,7 @@ from the current branch and discussion. If the repository has several plausible
 changes, summarize their states and ask which one to resume.
 
 Read the branch and its PR, the source patch, optional constraint records and
-the latest review and test results. On LikeC4 **1.61.0**, check
+the latest review and test results. On LikeC4 **1.61.1**, check
 `likec4 diff list --json` for pending proposals after validating the model.
 Compare the commit history and current model to establish whether a proposal
 was applied and which checks still describe the current revision.

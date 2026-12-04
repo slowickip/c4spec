@@ -15,7 +15,7 @@ state. Record the Git merge base and follow the project's existing model layout.
 
 ## Record the change
 
-- In LikeC4 **1.61.0**, express supported topology changes in a named
+- In LikeC4 **1.61.1**, express supported topology changes in a named
   native `diff` block in the existing model. Keep the current model As-is.
   Reference proposed elements from a focused view when that helps the review.
 - Edit view definitions and existing element descriptions, technologies and

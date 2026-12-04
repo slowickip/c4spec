@@ -2,7 +2,7 @@
 
 This example adds a named `replaceNotifications` diff to a temporary copy of
 the [online shop model](../../examples/mini-project/architecture/shop.c4).
-LikeC4 1.61.0 shows how replacing the worker affects the existing views.
+LikeC4 1.61.1 shows how replacing the worker affects the existing views.
 
 ## Open the proposal
 
@@ -12,7 +12,7 @@ Run from the repository root:
 worker_demo="$(mktemp -d)"
 python3 prototype/native-diff-first/rehearse.py --out "$worker_demo/review"
 cd "$worker_demo/review/proposal"
-npx --yes likec4@1.61.0 start
+npx --yes likec4@1.61.1 start
 ```
 
 Open `shop-overview` or `notifications`. Select **Replace the notification

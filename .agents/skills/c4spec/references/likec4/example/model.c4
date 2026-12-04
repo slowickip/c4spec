@@ -1,4 +1,4 @@
-// Runnable C4Spec guidance fixture; LikeC4 1.61.0.
+// Runnable C4Spec guidance fixture; LikeC4 1.61.1.
 specification {
   element person
   element system
