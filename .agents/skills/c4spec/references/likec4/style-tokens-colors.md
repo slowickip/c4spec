@@ -70,7 +70,7 @@ style { color "primary" }    // ✗ Wrong: quoted string (remove quotes)
 
 ## Icon packs
 
-Icons use the format `group:name` (e.g. `tech:react`, `aws:lambda`, `azure:app-service`). The standard icon groups include the following. LikeC4 1.61.0 also supports Google Material Symbols with the `md:` prefix, for example `md:api`:
+Icons use the format `group:name` (e.g. `tech:react`, `aws:lambda`, `azure:app-service`). The standard icon groups include the following. LikeC4 1.61.1 also supports Google Material Symbols with the `md:` prefix, for example `md:api`:
 
 | Group       | Count | Examples                                       |
 | ----------- | ----- | ---------------------------------------------- |

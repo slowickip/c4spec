@@ -13,7 +13,7 @@ existing records.
 See the [model-first workflow reference](../c4spec-propose/references/model-first.md)
 for native apply and verification commands.
 
-With a native proposal on LikeC4 **1.61.0**, run
+With a native proposal on LikeC4 **1.61.1**, run
 `c4spec review --check-proposal <review.json>` before implementation. Use
 `native_review.py --check-proposal <review.json>` for a packet made by that
 helper. For direct model edits, compare the approved source patch and computed

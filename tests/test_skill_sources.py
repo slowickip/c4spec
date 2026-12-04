@@ -66,7 +66,7 @@ class SkillSourceTests(unittest.TestCase):
         propose = (SKILLS / "c4spec-propose" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("zero C4 delta", propose)
         self.assertIn("native `diff` block", propose)
-        self.assertIn("1.61.0", propose)
+        self.assertIn("1.61.1", propose)
         self.assertIn("leave\n  the model as it is", propose)
 
     def test_project_local_layout_is_respected_without_new_config(self):

@@ -59,7 +59,7 @@ function repo(t, modelDir = 'architecture') {
 test('version, argument diagnostics, and init preserve existing model input', t => {
   const temp = setup(t);
   const root = join(temp, 'new project');
-  assert.equal(cli(temp, ['version']).likec4, '1.61.0');
+  assert.equal(cli(temp, ['version']).likec4, '1.61.1');
   assert.match(cli(temp, ['diff'], 2).error, /--base/);
   assert.equal(cli(temp, ['init', root, '--dry-run']).modelAction, 'create');
   assert.equal(existsSync(root), false);
@@ -159,7 +159,7 @@ test('upgrade preview reports file changes and flags edits without touching proj
   writeFileSync(lock, manifest);
 
   const doctor = cli(root, ['doctor']);
-  assert.equal(doctor.versions.likec4, '1.61.0');
+  assert.equal(doctor.versions.likec4, '1.61.1');
   assert.equal(doctor.versions.c4spec, cli(root, ['version']).c4spec);
   assert.deepEqual(doctor.skills.entries, [
     { name: 'c4spec', path: '.agents/skills/c4spec', revision, state: 'tracked' },

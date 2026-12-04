@@ -13,7 +13,7 @@ See the [model-first workflow reference](../c4spec-propose/references/model-firs
 for model and constraint checks.
 
 - **Model.** Validate with the project's pinned compiler. For a native proposal
-  on LikeC4 1.61.0, run `c4spec review --check-applied <review.json>` against
+  on LikeC4 1.61.1, run `c4spec review --check-applied <review.json>` against
   the committed result. Use `native_review.py` for packets created by that helper.
   Inspect changed source paths and confirm the intended proposal is no longer
   pending. For direct edits, compare the Git patch and computed models.

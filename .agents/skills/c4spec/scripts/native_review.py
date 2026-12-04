@@ -18,7 +18,7 @@ from diff import compare, load
 from provenance import (HEX40, collect_sources, git_toplevel, manifest_digest,
                         verify_git_sources)
 
-VERSION = "1.61.0"
+VERSION = "1.61.1"
 DEFAULT_CLI = f"npx --yes likec4@{VERSION}"
 
 

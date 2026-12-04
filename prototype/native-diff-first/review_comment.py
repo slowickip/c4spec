@@ -41,8 +41,8 @@ def render_comment(diffs: object, summary: dict, *, repo: str, run_id: int, sha:
     validate_identity(repo, run_id, sha)
     if not isinstance(diffs, list) or not isinstance(summary, dict):
         raise ValueError("Invalid native diff evidence")
-    if summary.get("likec4Version") != "1.61.0":
-        raise ValueError("Expected pinned LikeC4 1.61.0")
+    if summary.get("likec4Version") != "1.61.1":
+        raise ValueError("Expected pinned LikeC4 1.61.1")
     required = ("validatedProposal", "dryRunNonMutating", "appliedAndValidated",
                 "staleRemovalRejected", "overlappingDiffRejected", "modelOnlySourcePreserved")
     if any(summary.get(k) is not True for k in required):
@@ -82,7 +82,7 @@ def render_comment(diffs: object, summary: dict, *, repo: str, run_id: int, sha:
         f"**{title}** (__TICK__{cell(name)}__TICK__)",
         f"Intent: {reason}" if reason else "Intent: see proposal source",
         "",
-        f"**Tool commit under test:** __TICK__{sha}__TICK__ · **LikeC4:** 1.61.0 · "
+        f"**Tool commit under test:** __TICK__{sha}__TICK__ · **LikeC4:** 1.61.1 · "
         f"**[Interactive comparison artifact]({link})**",
         "",
         "**Native LikeC4 per-view impact** (added / removed / modified):",

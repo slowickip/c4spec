@@ -59,5 +59,5 @@ npx --yes likec4@1.60.0 export json --skip-layout -o "$shop_diff/head.json"
 python3 ../../.agents/skills/c4spec/scripts/diff.py --base "$shop_diff/base.json" --head "$shop_diff/head.json"
 ```
 
-For a named native proposal on LikeC4 1.61.0, see the
+For a named native proposal on LikeC4 1.61.1, see the
 [worker replacement example](../../prototype/native-diff-first/README.md).

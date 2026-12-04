@@ -26,7 +26,7 @@ diff rfc1 'RFC-1: Payments service' {
 }
 ```
 
-## C4Spec 1.61.0 boundaries
+## C4Spec 1.61.1 boundaries
 
 Validate before listing. An invalid extension can yield an empty, successful
 `diff list` while validate/apply reject it. Existing element extensions support
@@ -48,13 +48,13 @@ in scratch during verification; real model apply needs explicit authorization.
 ## Apply, discard, safe delete
 
 ```sh
-bunx likec4@1.61.0 diff list [project-dir]
-bunx likec4@1.61.0 diff apply rfc1 --dry-run [project-dir]  # print the changes of each file
-bunx likec4@1.61.0 diff apply rfc1 [project-dir]            # merge `add` into the model, remove `remove` entries, delete the diff
-bunx likec4@1.61.0 diff apply rfc1 --accept-overlaps [project-dir]  # only after the owners of overlapping diffs agreed
-bunx likec4@1.61.0 diff discard rfc1 [project-dir]          # delete the diff, the model does not change
-bunx likec4@1.61.0 safe-delete shop.legacyPayments --dry-run [project-dir]
-bunx likec4@1.61.0 safe-delete shop.legacyPayments --orphans --scoped-views --dynamic-steps [project-dir]
+bunx likec4@1.61.1 diff list [project-dir]
+bunx likec4@1.61.1 diff apply rfc1 --dry-run [project-dir]  # print the changes of each file
+bunx likec4@1.61.1 diff apply rfc1 [project-dir]            # merge `add` into the model, remove `remove` entries, delete the diff
+bunx likec4@1.61.1 diff apply rfc1 --accept-overlaps [project-dir]  # only after the owners of overlapping diffs agreed
+bunx likec4@1.61.1 diff discard rfc1 [project-dir]          # delete the diff, the model does not change
+bunx likec4@1.61.1 safe-delete shop.legacyPayments --dry-run [project-dir]
+bunx likec4@1.61.1 safe-delete shop.legacyPayments --orphans --scoped-views --dynamic-steps [project-dir]
 ```
 
 If `likec4 diff --help` fails, the installed version predates model diffs.

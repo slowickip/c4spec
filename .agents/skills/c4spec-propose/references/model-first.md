@@ -8,7 +8,7 @@ LikeC4 pin. The Python commands below run from the installed shared
 ## Model-first proposals
 
 **Native LikeC4 model diffs are the preferred architecture-change format**
-when the consuming repository pins the validated release **1.61.0**.
+when the consuming repository pins the validated release **1.61.1**.
 On a feature branch, write a named `diff NAME { remove { ... } add { ... } }`
 *within the existing canonical .c4/.likec4 sources*. The ordinary `model`
 remains As-is; LikeC4 visualizes **As-is / Changes / To-be**, then
@@ -34,7 +34,7 @@ invent a record or configuration file.
 
 - `c4spec-explore` — investigate and compare alternatives (no mutation).
 - `c4spec-continue` — inspect persisted change and Git state, recommend the next operation.
-- `c4spec-propose` — prepare the model change for design review, using a native named `diff` for supported changes on 1.61.0.
+- `c4spec-propose` — prepare the model change for design review, using a native named `diff` for supported changes on 1.61.1.
 - `c4spec-review` — inspect native **As-is / Changes / To-be**, raw source, overlaps and verification gaps; request human design review.
 - `c4spec-apply` — implement only after explicit authorization, then preview and apply the approved native diff to the canonical model on the branch.
 - `c4spec-verify` — actually run checks and surface possible drift.
@@ -44,15 +44,15 @@ A later skill may return to an earlier one. Use the `c4spec` CLI for
 diagnostics, validation, committed Git diffs and review artifacts. The
 existing LikeC4 preview in VS Code or the browser is the visual interface.
 
-## Native model-diff flow (LikeC4 1.61.0)
+## Native model-diff flow (LikeC4 1.61.1)
 
 ```bash
-npx --yes likec4@1.61.0 validate
-npx --yes likec4@1.61.0 diff list --json
-npx --yes likec4@1.61.0 diff apply CHANGE_NAME --dry-run
+npx --yes likec4@1.61.1 validate
+npx --yes likec4@1.61.1 diff list --json
+npx --yes likec4@1.61.1 diff apply CHANGE_NAME --dry-run
 # Only after explicit human permission to apply the reviewed change:
-npx --yes likec4@1.61.0 diff apply CHANGE_NAME
-npx --yes likec4@1.61.0 validate
+npx --yes likec4@1.61.1 diff apply CHANGE_NAME
+npx --yes likec4@1.61.1 validate
 ```
 
 Review `likec4 start`'s As-is, Changes and To-be modes *before* applying,
@@ -72,7 +72,7 @@ per consuming repository after testing; don't silently change its version.
 
 ## Reusable committed native review
 
-With the CLI and LikeC4 1.61.0, run from the consuming Git repository:
+With the CLI and LikeC4 1.61.1, run from the consuming Git repository:
 
 ```bash
 c4spec validate
@@ -109,7 +109,7 @@ python3 scripts/native_review.py --repo-root /path/to/project \
   --check-applied /tmp/native-review/review.json
 ```
 
-The helper supports one pending named diff per packet, uses pinned 1.61.0,
+The helper supports one pending named diff per packet, uses pinned 1.61.1,
 validates before listing, copies only the model
 sources/config into scratch, builds the native HTML and computes the expected
 applied result there. Open `review-site/index.html`; inspect `source.patch` and
@@ -124,7 +124,7 @@ As-is model; for a native proposal also inspect the applied scratch export.
 
 ## Checks and limitations
 
-Run `c4spec validate` with LikeC4 1.61.0. When using the Python scripts,
+Run `c4spec validate` with LikeC4 1.61.1. When using the Python scripts,
 validate and export JSON with the consumer's pinned LikeC4 version. Run the
 version-matched tools in the shared `c4spec` skill: `scripts/check.py` and
 `scripts/diff.py`. The same skill contains the schemas, requirements and C4
@@ -133,7 +133,7 @@ offline installer, even when only one agent is selected.
 Use `--phase proposal` for planned references and `--phase completion`
 for final references. **`check.py` validates schemas, paths, and model references; it never executes tests.** A passing `--phase completion` result is *not* behavioral verification. During `c4spec-verify`, run the actual test/contract commands, report commands and results against a revision/CI URL, and mark anything not run as **Not verified**. Do not treat `evidence.state=observed` as a synonym for test-file existence. An `observed` entry must carry `observedAt` (RFC 3339 timestamp) and a nonempty `note` explaining the measured event and provenance; this remains a **self-reported observation**, not authenticated test execution. For an existing source file alone use `declared`.
 
-Native LikeC4 1.61.0 provides proposal-level visual change analysis.
+Native LikeC4 1.61.1 provides proposal-level visual change analysis.
 The earlier C4Spec computed-model comparator remains an **advisory fallback**
 for direct branch patches and post-apply source comparisons; do not substitute
 it for a native pending-diff view (exported As-is can omit unapplied diffs).

@@ -367,7 +367,7 @@ def render_comment(overlays: list[Overlay], *, repo: str, run_id: int, sha: str,
         MARKER,
         "### Inline native LikeC4 diff — generated, advisory, not approved",
         "",
-        f"**Source commit:** `{sha}` · **LikeC4:** 1.61.0 · **[CI run]({run_url})**"
+        f"**Source commit:** `{sha}` · **LikeC4:** 1.61.1 · **[CI run]({run_url})**"
         + (f" · **[full interactive artifact]({run_url}#artifacts)** (`{artifact}`)" if artifact else ""),
         "",
         "Derived from the `.c4` model only: `export json` of the proposal (As-is) and of a",

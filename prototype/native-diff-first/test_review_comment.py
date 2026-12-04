@@ -29,7 +29,7 @@ COUNTS = {
     ],
 }
 SUMMARY = {
-    "likec4Version": "1.61.0", "diff": "replaceNotifications",
+    "likec4Version": "1.61.1", "diff": "replaceNotifications",
     "validatedProposal": True, "dryRunNonMutating": True,
     "appliedAndValidated": True, "staleRemovalRejected": True,
     "overlappingDiffRejected": True, "modelOnlySourcePreserved": True,

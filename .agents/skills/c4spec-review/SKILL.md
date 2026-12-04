@@ -14,7 +14,7 @@ for review commands and evidence requirements.
 
 ## Inspect the model delta
 
-On LikeC4 **1.61.0**, validate the model before listing native proposals.
+On LikeC4 **1.61.1**, validate the model before listing native proposals.
 For a named proposal, use `c4spec review` to build the As-is, Changes and
 To-be views from committed inputs. Check the raw patch and
 `likec4 diff apply NAME --dry-run` output as well. Inspect changes to IDs,
