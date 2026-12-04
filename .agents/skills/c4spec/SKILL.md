@@ -41,16 +41,25 @@ shared skill. No separate upstream skill installation or live prompt is needed.
 
 ## Model checks
 
-The `@slowickip/c4spec` CLI is the canonical validator and requires no Python:
-run `c4spec validate` (or `npx --yes @slowickip/c4spec@latest validate`, or
-your project's pinned `@slowickip/c4spec@<version>`) to compile with the
-pinned LikeC4 compiler and run C4Spec's advisory checks. For a skills-only
-install without the CLI, run the project's pinned `likec4 validate`
-(compile-only; no C4Spec advisory checks). Legacy Python helpers and JSON
-schemas remain bundled under `scripts/` and `schemas/` for backward
-compatibility, but new advisory rules live only in the CLI. Compilation
-validates model syntax and references. Source evidence and executed tests
-establish separate facts about the implementation.
+The `@slowickip/c4spec` CLI is the canonical validator and requires no Python.
+Always run the consuming repository's pinned CLI first—from its CI workflow,
+`package.json`/lockfile, or tool manifest—so local checks match CI, and report
+the actual observed C4Spec and LikeC4 versions (`c4spec version`). Do not
+silently substitute a different global binary or change a consumer pin.
+
+When a repository has no C4Spec pin yet, note the npm dist-tag channels before
+choosing an explicit version: `latest` points to the bootstrap release while
+`alpha` tracks current prereleases (for example,
+`npx --yes @slowickip/c4spec@<version> validate`). Record the chosen version so
+results are reproducible.
+
+Running `c4spec validate` compiles with the bundled LikeC4 compiler and runs
+C4Spec's advisory checks. For a skills-only install without the CLI, run the
+project's pinned `likec4 validate` (compile-only; no C4Spec advisory checks).
+Legacy Python helpers and JSON schemas remain bundled under `scripts/` and
+`schemas/` for backward compatibility, but new advisory rules live only in the
+CLI. Compilation validates model syntax and references. Source evidence and
+executed tests establish separate facts about the implementation.
 
 ## Provenance
 

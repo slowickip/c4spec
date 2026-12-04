@@ -19,24 +19,33 @@ later in the 22.x line**, **24.x**, or **26.x**.
 
 ## Install and try the CLI
 
-Install the published CLI from npm (no source checkout or local TypeScript
-build is required):
+In a repository that already pins C4Spec (in CI, `package.json`/lockfile, or a
+tool manifest), run that pinned command first so local checks match CI.
+
+When trying or installing C4Spec without a project pin, choose an explicit
+version or channel:
+
+- `alpha` tracks the current alpha prereleases published by Changesets
+  (recommended for new features and fixes while C4Spec is in alpha).
+- `latest` currently points to the initial bootstrap alpha release until a
+  stable `1.0` release is published.
 
 ```bash
-npm install --global @slowickip/c4spec@latest
+# Install the current alpha preview globally (or pin an exact version, e.g. @slowickip/c4spec@0.1.0-alpha.7):
+npm install --global @slowickip/c4spec@alpha
 c4spec version
 ```
 
-Alternatively, try the CLI without installing it globally:
+Alternatively, run the CLI without installing it globally (prefer an exact
+pinned version in CI and scripts so runs stay reproducible):
 
 ```bash
-npx --yes @slowickip/c4spec@latest version
-npx --yes @slowickip/c4spec@latest init --agent codex
+npx --yes @slowickip/c4spec@alpha version
+npx --yes @slowickip/c4spec@alpha init --agent codex
 ```
 
-C4Spec is currently an alpha preview. Until a stable release is available,
-`latest` tracks the published alpha releases. To build from source for local
-development, see the [contributing guide](CONTRIBUTING.md).
+To build from source for local development, see the
+[contributing guide](CONTRIBUTING.md).
 
 From the project whose architecture you want to maintain, choose a skill profile.
 

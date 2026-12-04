@@ -122,6 +122,45 @@ class SkillSourceTests(unittest.TestCase):
         self.assertIn("reservation-app/architecture/model.c4", consumer)
         self.assertIn("library-deploy/architecture/model.c4", consumer)
 
+    def test_cli_pin_priority_and_channel_guidance(self):
+        shared = (SKILLS / "c4spec/SKILL.md").read_text(encoding="utf-8")
+        maintain = (SKILLS / "c4spec-maintain/SKILL.md").read_text(encoding="utf-8")
+        likec4_readme = (SKILLS / "c4spec/references/likec4/README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        consumer = (ROOT / "docs/consumer-guide.md").read_text(encoding="utf-8")
+        for doc in (shared, maintain, likec4_readme, readme, consumer):
+            self.assertIn("alpha", doc)
+            self.assertIn("latest", doc)
+            self.assertNotIn("@slowickip/c4spec@latest validate", doc)
+        self.assertNotIn("`latest` tracks the published alpha releases", readme)
+        self.assertIn("pinned CLI first", shared)
+        self.assertIn("pinned CLI\n  first", maintain)
+
+    def test_viewer_link_model_revision_and_png_notation_guidance(self):
+        model_ref = (SKILLS / "c4spec/references/likec4/model.md").read_text(encoding="utf-8")
+        cli_ref = (SKILLS / "c4spec/references/likec4/cli.md").read_text(encoding="utf-8")
+        governance = (SKILLS / "c4spec/references/c4-governance.md").read_text(encoding="utf-8")
+        maintain = (SKILLS / "c4spec-maintain/SKILL.md").read_text(encoding="utf-8")
+        revision = (SKILLS / "c4spec-maintain/references/model-revision.md").read_text(encoding="utf-8")
+        # Issue #36: browser-reachable evidence links
+        self.assertNotIn("link ../relative/adr1.md", model_ref)
+        self.assertNotIn("link ./adr-002.md", model_ref)
+        self.assertIn("Linking to repository evidence from the rendered viewer", model_ref)
+        self.assertIn("Commit permalink", model_ref)
+        self.assertIn("Default-branch URL", model_ref)
+        self.assertIn("descriptionFile", model_ref)
+        self.assertIn("navigateTo", model_ref)
+        # Issue #37: whole-model revision route
+        self.assertIn("references/model-revision.md", maintain)
+        for needle in ("evidence inventory", "one owning view", "navigateTo", "trivial path", "view` and element IDs"):
+            self.assertIn(needle, revision)
+        # Issue #39: PNG notation flags and reader visual walkthrough
+        for flag in ("--notation", "--description", "--notation-position", "--notation-text"):
+            self.assertIn(flag, cli_ref)
+            self.assertIn(flag, governance)
+        self.assertNotIn("Static exports (PNGs/Mermaid) do **not**\ninclude the viewer's legend", governance)
+        for needle in ("reader-level visual check", "laptop viewport", "**Start**", "reading size", "remains unverified"):
+            self.assertIn(needle, maintain)
 
 
 if __name__ == "__main__":

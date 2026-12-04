@@ -83,9 +83,15 @@ selects top-level behavioral roots.
 ### Notation and static-export legends
 Set `notation` on every custom `element`, `deploymentNode` and styled
 `relationship` kind (especially dashed/colored arrows) so LikeC4's interactive
-viewer builds a complete legend. Static exports (PNGs/Mermaid) do **not**
-include the viewer's legend; when sharing exported images, include a short
-notation key in the architecture `README` or a dedicated legend view.
+viewer builds a complete legend. Default PNG exports omit the legend unless you
+pass `--notation` (and optionally `--description`, `--notation-position`, and
+`--notation-text` in LikeC4 1.61.1), which renders a visible **Notation** panel
+directly inside the standalone PNG. Mermaid exports (and default PNGs exported
+without `--notation`) do **not** include the viewer's legend; when sharing
+those, include a short notation key in the architecture `README` or a dedicated
+legend view. Static images still omit interactive details such as drill-down
+(`navigateTo`), dynamic walkthrough step `notes` (**Start**), and element detail
+panels—use the interactive viewer when readers need those.
 
 ### Cross-repository ownership and independent validation
 When endpoints live in different repositories, state which repository owns each
@@ -104,9 +110,12 @@ architectural fact and keep each model valid with only its own files present:
 
 1. **No parallel prose.** Keep prose beside the `.c4` files to one short
    `README` that orients readers (which views answer which questions, plus a
-   notation key for static exports). Put element, relationship and view
-   descriptions inside LikeC4, and use `link` to point to code or specs instead
-   of maintaining separate area guides or module maps that drift.
+   notation key when sharing Mermaid or default PNG exports). Put element,
+   relationship and view descriptions inside LikeC4, and use browser-reachable
+   `link` URLs (repository commit permalinks, branch URLs, or published docs
+   URLs—not bare relative filesystem paths that break in the web viewer; see
+   `references/likec4/model.md`) to point to code or specs instead of
+   maintaining separate area guides or module maps that drift.
 2. **No hand-maintained traceability matrices.** Do not commit tables mapping
    every external requirement ID to view IDs. If traceability is needed, add
    `link`s from views or elements to the owning requirement so the link lives
@@ -144,8 +153,9 @@ architectural fact and keep each model valid with only its own files present:
 3. Each relationship has a direction and a plain verb–object purpose label;
    provide technology/protocol for cross-boundary integrations where known.
 4. Use consistent notation (`notation` on custom element, deployment-node and
-   styled relationship kinds) and provide a README notation key when diagrams
-   are shared as static images. C4 terminology must be unambiguous.
+   styled relationship kinds); export standalone PNGs with `--notation` (and
+   `--description` when helpful), or provide a README notation key for Mermaid
+   and unannotated exports. C4 terminology must be unambiguous.
 5. The same architectural fact has one owner: model nodes/edges in LikeC4;
    APIs in OpenAPI/protobuf; deployment parameters in IaC; behavioral promises
    in contracts/tests. Prefer `link` over parallel prose or traceability tables.

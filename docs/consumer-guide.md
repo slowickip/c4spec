@@ -29,13 +29,21 @@ from the directory name) when a repository contains multiple real LikeC4
 projects. When an unfiltered export contains one configured named project plus
 an empty synthetic `default` stub, C4Spec ignores the empty stub automatically.
 
-For the basic profile (`c4spec` + `c4spec-maintain`), the canonical validation
-command is:
+For the basic profile (`c4spec` + `c4spec-maintain`), always run the
+repository's pinned C4Spec CLI first (from CI, `package.json`/lockfile, or a
+tool manifest) and report the observed C4Spec and LikeC4 versions
+(`c4spec version`) rather than silently falling back to a different global
+binary. When no pin exists yet, pick an explicit version—noting that npm
+`latest` points to the bootstrap release while `alpha` tracks current
+prereleases—and pin that exact version in CI:
 
 ```bash
+# Preferred: run the repository's pinned version
+npx --yes @slowickip/c4spec@<version> validate
+# Or, when the matching version is installed locally/globally:
 c4spec validate
-# or without installing globally (pin a specific version in CI):
-npx --yes @slowickip/c4spec@latest validate
+# Without an existing pin, inspect/pick from the current alpha channel:
+npx --yes @slowickip/c4spec@alpha version
 ```
 
 It compiles with the CLI's bundled LikeC4 compiler, runs C4Spec's advisory

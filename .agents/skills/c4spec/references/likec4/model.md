@@ -88,8 +88,8 @@ model {
       technology "React"
       style { shape browser }
       metadata { version "1.0.0"; owners ["Name 1", "Name 2"] }
-      link https://github.com/likec4/likec4 "Repository"
-      link ../relative/adr1.md
+      link https://github.com/example-org/cloud/blob/main/docs/adr-001.md "ADR-001"
+      link https://github.com/example-org/cloud/blob/0123456789abcdef0123456789abcdef01234567/docs/contract.md "Contract at audited commit"
 
       dashboard = app "Dashboard" { icon tech:react }
     }
@@ -123,7 +123,7 @@ model {
 | **style**       | `style { ... }` — see `references/likec4/style-tokens-colors.md`                                  |
 | **icon**        | Shortcut for `style { icon ... }`, takes precedence over the style block                   |
 | **metadata**    | `metadata { KEY VALUE }` — key is identifier format; value is string or array of strings   |
-| **link**        | `link URL "Optional title"` — repeatable; URL can be relative to the document              |
+| **link**        | `link URL "Optional title"` — repeatable; use a browser-reachable URL for viewer readers (see [Linking to repository evidence](#linking-to-repository-evidence-from-the-rendered-viewer)) |
 
 Elements have no `navigateTo` property. To set where a click on an element navigates, override it in a view: `include api with { navigateTo detail }`.
 
@@ -161,13 +161,78 @@ model {
 - Unknown element, unknown view, or unknown `prefix:` is a **warning**: the model still builds and `likec4 validate` stays valid unless `--max-warnings` is given. In the editor, `[[` triggers completion and Go to Definition jumps to the target.
 - Prefer `[[fqn]]` over repeating element names in descriptions; link only elements that exist.
 
+## Linking to repository evidence from the rendered viewer
+
+Distinguish three different navigation/reference mechanisms in LikeC4:
+
+1. **In-model navigation (`navigateTo` and `[[fqn]]` / `[[view:id]]`):** Moves
+   within the compiled LikeC4 model and viewer. Works identically in `serve`,
+   static builds, and path-prefixed deployments.
+2. **Build-time file inclusion (`descriptionFile ./ui-description.md`):** Read
+   from disk by the LikeC4 compiler relative to the `.c4` source file and
+   embedded into the compiled output. Readers never fetch the source path.
+3. **Reader-clickable external/evidence links (`link URL 'Title'`):** Rendered
+   as browser hyperlinks in element/relationship/view detail panels.
+
+**Avoid bare repository-relative paths like `link ../docs/contract.md` for
+files that are not served by the LikeC4 site.** Validation accepts them and
+`export json` records a local `file:` resolution, but when a reader opens the
+link from `/view/index/` in `likec4 serve` or a built static site, the browser
+requests `/view/docs/contract.md`, receives the SPA fallback with **HTTP 200**,
+and displays *"The diagram docs does not exist or contains errors"* instead of
+the document.
+
+Instead, choose a URL the reader's browser can actually open:
+
+- **Commit permalink** (e.g. `https://github.com/<org>/<repo>/blob/<commit-sha>/docs/contract.md`)
+  when linking revision-specific evidence—such as an audited API contract,
+  RBAC manifest, or ADR tied to a reviewed commit.
+- **Default-branch URL** (e.g. `https://github.com/<org>/<repo>/blob/main/docs/runbook.md`)
+  or an intentionally published docs URL (e.g. `https://docs.example.org/reservations/contract`)
+  when pointing readers to living documentation.
+- **Site-served relative assets** (for example, static files copied into the
+  built site via `likec4 build --public ./public` or co-hosted docs under the
+  same web root) are allowed when the site actually serves those files, **but**
+  note that the viewer resolves non-`://` URLs with
+  `new URL(url, window.location.href)`:
+  - Under default history routing (`/view/<id>/` or `/pages/view/<id>/`),
+    `./file.html` resolves to `/view/<id>/file.html` and `/file.html` drops any
+    `/pages/` base prefix.
+  - Use an absolute `https://` URL for links that must work identically in
+    local `serve`, root deployments (`/`), and path-prefixed deployments
+    (`--base /pages/`). Use relative paths to `--public` assets only when you
+    verify them against your site's routing mode (for example, with
+    `--use-hash-history`, where `window.location.href` stays at `/` or
+    `/pages/` so `./contracts/reservation.html` resolves cleanly at both).
+
+```likec4
+specification {
+  element system
+}
+model {
+  library = system 'Library' {
+    description 'Manages book loans and reservations.'
+    // Living docs on the default branch (works in serve, /, and /pages/)
+    link https://github.com/example-org/library/blob/main/docs/contract.md 'Reservation contract (current)'
+    // Revision-specific evidence pinned to an audited commit
+    link https://github.com/example-org/library/blob/0123456789abcdef0123456789abcdef01234567/docs/contract.md 'Reservation contract (audited revision)'
+    // Site-served asset copied with `likec4 build --public ./public --use-hash-history`
+    link ./contracts/reservation.html 'Published contract page'
+  }
+}
+```
+
+When verifying a `link`, open the destination and check the actual document
+content or heading—do not treat href string presence, local file existence, or
+HTTP 200 alone as proof that readers can view the target.
+
 ## Extend Patterns
 
 ```likec4
 // Add metadata and a link to an existing element from another file:
 extend cloud.backend.api {
   metadata { team "platform"; criticality "high" }
-  link ./adr-002.md "Scaling decision"
+  link https://github.com/example-org/cloud/blob/main/docs/adr-002.md "Scaling decision"
 }
 
 // Extend an untyped relationship:
