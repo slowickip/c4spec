@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateRecords } from '../dist/validation.js';
+import { adviseLandingPageInclude, validateRecords } from '../dist/validation.js';
 
 function check(model, overrides = {}) {
   return validateRecords(model, {
@@ -350,4 +350,23 @@ test('configurable limits, effective limits metadata, and per-code rule override
     rules: { high_total_dynamic_steps: { severity: 'off', reason: '   ' } },
   }), /non-empty reason/);
   assert.throws(() => check(model, { maxProjectDynamicSteps: 0 }), /positive integer/);
+});
+
+test('adviseLandingPageInclude catches stale view IDs and unmatched tags without flagging curated omissions (#38)', () => {
+  const views = {
+    index: { id: 'index', _type: 'element', title: 'Library context', tags: ['entry'] },
+    reserve: { id: 'reserve', _type: 'dynamic', title: 'Reserve a book', tags: [] },
+    detail: { id: 'detail', _type: 'element', title: 'Library detail', tags: [] },
+  };
+  const findings = adviseLandingPageInclude('reader-fixture', ['index', 'retiredFlow', '#entry', '#ghostTag', 'reserve'], views);
+  assert.equal(findings.length, 2);
+  assert.equal(findings[0].severity, 'warning');
+  assert.equal(findings[0].code, 'stale_landing_page_view');
+  assert.match(findings[0].message, /retiredFlow/);
+  assert.equal(findings[1].code, 'stale_landing_page_view');
+  assert.match(findings[1].message, /#ghostTag/);
+
+  // Removing stale entries clears findings even when real detail view stays off landingPage.include
+  const clean = adviseLandingPageInclude('reader-fixture', ['index', '#entry', 'reserve'], views);
+  assert.deepEqual(clean, []);
 });

@@ -161,6 +161,12 @@ class SkillSourceTests(unittest.TestCase):
         self.assertNotIn("Static exports (PNGs/Mermaid) do **not**\ninclude the viewer's legend", governance)
         for needle in ("reader-level visual check", "laptop viewport", "**Start**", "reading size", "remains unverified"):
             self.assertIn(needle, maintain)
+        # Issue #38: landing-page selection vs display order
+        config_ref = (SKILLS / "c4spec/references/likec4/configuration.md").read_text(encoding="utf-8")
+        self.assertIn("stale_landing_page_view", config_ref)
+        self.assertIn("not** a display-order playlist", config_ref)
+        self.assertIn("Name / Folder / Type", config_ref)
+        self.assertIn("Open `/` (the landing page)", maintain)
 
 
 if __name__ == "__main__":

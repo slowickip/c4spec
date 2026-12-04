@@ -52,8 +52,10 @@ proposals, requirements and implementation.
   essential ingress/auth-proxy/sidecar hops `#infrastructure` so structural
   L1/L2/L3 views can exclude them cleanly (`exclude * where tag is #infrastructure`).
 - Review **navigation and notation** as well as content: organize views with
-  `views 'Folder' { ... }`, `order`, and `navigateTo`, verify drill-down from
-  overview to detail, narrow crowded overviews, set `notation` on custom kinds,
+  `views 'Folder' { ... }`, `order`, and `navigateTo`, check the site's actual
+  landing page (`/`) in a fresh preview so curated cards and their display
+  order match intended entry points, verify drill-down from overview to detail,
+  narrow crowded overviews, set `notation` on custom kinds,
   export standalone PNGs with `--notation` (and `--description` when helpful),
   and keep a concise notation key in one orienting `README` when sharing
   Mermaid or unannotated exports. Use browser-reachable URLs for `link`
@@ -80,8 +82,10 @@ proposals, requirements and implementation.
   the LikeC4 project ID, not the directory name).
 - Perform a **reader-level visual check** whenever a browser or image renderer
   is available:
-  1. Open the overview in the interactive preview at a laptop viewport and
-     follow at least one `navigateTo` drill-down.
+  1. Open `/` (the landing page) in a fresh interactive preview at a
+     laptop viewport, compare the actual cards and their display order with the
+     intended entry points, open the overview, and follow at least one
+     `navigateTo` drill-down.
   2. In dynamic sequence views, click **Start** to confirm step `notes` reveal
      cleanly and check that the normal path, loops, and interruptions are
      distinguishable without guessing from color or zooming until labels become

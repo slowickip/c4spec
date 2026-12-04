@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "landing-page-validation",
+  "intent": "Add non-fatal stale_landing_page_view advisory to c4spec validate checking explicit landingPage.include view IDs and #tag selectors against compiled views in the selected LikeC4 project, and document landing-page card selection vs LikeC4 1.61.1 display order and / preview checks (#38). Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "constraints": [
+    {
+      "id": "advise-stale-landing-page-entries",
+      "statement": "c4spec validate MUST emit a non-fatal stale_landing_page_view advisory whenever an explicit landingPage.include entry (exact view ID or #tag selector, following LikeC4 viewer matching rules) matches no compiled view in the selected project, without flagging real views intentionally omitted from a curated landing page.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js",
+        "test/cli.test.js"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/validation.ts",
+      "state": "declared",
+      "note": "Adds stale_landing_page_view to ADVISORY_CODES and exports adviseLandingPageInclude matching exact view IDs and #tag selectors."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/predicates.ts",
+      "state": "declared",
+      "note": "Reads project.config.landingPage.include via LikeC4.fromWorkspace and invokes adviseLandingPageInclude before predicate early return."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/schemas/config.schema.json",
+      "state": "declared",
+      "note": "Allowlists stale_landing_page_view in .c4spec.json validate.rules overrides."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/references/likec4/configuration.md",
+      "state": "declared",
+      "note": "Documents landingPage.include/#tag selection vs LikeC4 1.61.1 Name/Folder/Type display order."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec-maintain/SKILL.md",
+      "state": "declared",
+      "note": "Adds / landing-page card and order verification in fresh preview to navigation and reader checks."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/validation.test.js",
+      "state": "declared",
+      "note": "Unit tests for stale view IDs, unmatched #tag selectors, and curated detail view omissions."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/cli.test.js",
+      "state": "declared",
+      "note": "End-to-end CLI test reproducing the reader-fixture with retiredFlow and verifying removal clears the advisory."
+    }
+  ]
+}
