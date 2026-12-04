@@ -189,7 +189,7 @@ compare the exported models. Native proposals require 1.61.0.
 To install just the diagram maintenance skills, run this in your project.
 
 ```bash
-npx --yes skills@1.9.0 add slowickip/c4spec --skill c4spec c4spec-maintain -a codex -y
+npx --yes skills@1.10.1 add slowickip/c4spec --skill c4spec c4spec-maintain -a codex -y
 ```
 
 Use `--skill '*'` for the extended set. To pin an installation, use
