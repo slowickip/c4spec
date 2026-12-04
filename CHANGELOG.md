@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-alpha.8
+
+### Patch Changes
+
+- [#43](https://github.com/slowickip/c4spec/pull/43) [`f85160e`](https://github.com/slowickip/c4spec/commit/f85160ecaf78a1e8daa91b09eb55c6f7702310d3) Thanks [@slowickip](https://github.com/slowickip)! - Upgrade bundled LikeC4 to `1.61.1` and `skills` to `1.10.1`, prioritize consumer CLI pins and clarify `latest` vs `alpha` dist-tags ([#35](https://github.com/slowickip/c4spec/issues/35)), document browser-reachable repository evidence links for the LikeC4 viewer ([#36](https://github.com/slowickip/c4spec/issues/36)), add a whole-model simplification route to `c4spec-maintain` ([#37](https://github.com/slowickip/c4spec/issues/37)), and correct PNG `--notation`/`--description` legend guidance with a reader-level visual check ([#39](https://github.com/slowickip/c4spec/issues/39)).
+
+- [#44](https://github.com/slowickip/c4spec/pull/44) [`04c8e7a`](https://github.com/slowickip/c4spec/commit/04c8e7ac41c084c0b22cbc2d15c794986bb15492) Thanks [@slowickip](https://github.com/slowickip)! - Add non-fatal `stale_landing_page_view` advisory to `c4spec validate` to catch unmatched `landingPage.include` view IDs and `#tag` selectors, and clarify card selection vs. LikeC4 `1.61.1` display order in `configuration.md` and `c4spec-maintain` ([#38](https://github.com/slowickip/c4spec/issues/38)).
+
+- [#46](https://github.com/slowickip/c4spec/pull/46) [`c82666e`](https://github.com/slowickip/c4spec/commit/c82666ecfa2e68ffabdf026b7dfff5da4f739c01) Thanks [@slowickip](https://github.com/slowickip)! - Improve `c4spec pr-diff` modified-view explanations ([#40](https://github.com/slowickip/c4spec/issues/40)): keep visual overlay marks when a view's title changes with unchanged layout, identify title/layout-only edits explicitly as presentation-only, and add compact `+` / `−` / `~` textual deltas above Before/After fallbacks for element, dynamic sequence (LCS-diffed so renumbered steps are not marked changed), and deployment views (reporting unambiguous instance moves and using remove/add when ambiguous), with inline truncation linked to the full artifact delta.
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes
