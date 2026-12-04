@@ -5,15 +5,27 @@ import { canonical } from './model.js';
 import type { ComputedModel } from './model.js';
 import { isObject } from './process.js';
 import type { Finding } from './validation.js';
+import { adviseLandingPageInclude } from './validation.js';
 
 interface LikeC4Document {
   uri: { fsPath: string };
   parseResult?: { value?: { views?: AstNode[] } };
 }
 
+interface LikeC4ProjectConfig {
+  landingPage?: {
+    redirect?: boolean;
+    include?: string[];
+    exclude?: string[];
+  };
+}
+
 interface LikeC4Workspace {
   projects(): string[];
   syncComputedModel(projectId?: string): { $data: { views: Record<string, unknown> } };
+  languageServices?: {
+    project?(id: string): { config?: LikeC4ProjectConfig };
+  };
   LangiumDocuments: { all: { toArray(): LikeC4Document[] } };
   dispose(): Promise<void>;
 }
@@ -191,6 +203,11 @@ export async function adviseNoopPredicates(
   try {
     const projectId = selectWorkspaceProject(lc4, project ?? model.projectId);
     if (!projectId) return findings;
+    const projectConfig = lc4.languageServices?.project?.(projectId)?.config;
+    const includePatterns = projectConfig?.landingPage?.include;
+    if (Array.isArray(includePatterns)) {
+      findings.push(...adviseLandingPageInclude(model.projectId, includePatterns, model.views));
+    }
     const baselineModel = lc4.syncComputedModel(projectId);
     const baselineViews = baselineModel.$data.views;
 

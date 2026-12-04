@@ -178,25 +178,43 @@ Inherit styles from other config files (JSON only). Single path or array.
 
 ### `landingPage`
 
-Configure the landing page of the generated site.
+Configure the landing page (`/`) of the generated site.
 
-Redirect to index view:
+Redirect directly to `index`:
 
 ```json
 { "landingPage": { "redirect": true } }
 ```
 
-Show only specific views:
+Curate which views appear as cards using exact view IDs and/or `#tag` selectors:
 
 ```json
-{ "landingPage": { "include": ["overview", "cloud-detail"] } }
+{ "landingPage": { "include": ["index", "reserve", "#entry"] } }
 ```
 
-Hide specific views:
+Hide specific views or tags from the landing page:
 
 ```json
-{ "landingPage": { "exclude": ["internal-debug"] } }
+{ "landingPage": { "exclude": ["internal-debug", "#wip"] } }
 ```
+
+**Card selection vs. display order (LikeC4 1.61.1):**
+
+- `landingPage.include` and `landingPage.exclude` **only filter** which cards
+  appear—they are **not** a display-order playlist. Matching follows the
+  viewer's exact rules: `#tag` matches views carrying that tag; any other string
+  matches an exact `view` ID.
+- In LikeC4 `1.61.1`, the single-project landing page (`ProjectIndex`) defaults
+  to sorting visible cards alphabetically by **view title (`Name`)**, with
+  interactive **Name / Folder / Type** sort buttons in the toolbar. Folder
+  blocks (`views 'Folder' { ... }`) and `order` organize the sidebar tree (and
+  `Folder` sort groups by folder path), rather than making `landingPage.include`
+  control card order.
+- Keep curated detail views off `landingPage.include` when they are reached via
+  `navigateTo` from an entry view. `c4spec validate` emits a non-fatal
+  `stale_landing_page_view` advisory whenever an explicit `landingPage.include`
+  entry matches no compiled view in the selected project, without flagging
+  omitted detail views.
 
 ### `generators` (TypeScript/JS config only)
 

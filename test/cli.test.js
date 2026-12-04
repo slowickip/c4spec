@@ -872,3 +872,67 @@ ${dynamicViews}
   assert.match(cli(root, ['validate', '--max-label-words', 'abc'], 2).error, /positive integer/);
   assert.match(cli(root, ['validate', '--compile-only', '--max-project-dynamic-steps', '200'], 2).error, /cannot be used/);
 });
+
+test('validate catches stale landingPage.include view IDs while keeping curated detail views valid (#38)', t => {
+  const root = setup(t);
+  const arch = join(root, 'architecture');
+  mkdirSync(arch, { recursive: true });
+  const configFile = join(arch, 'likec4.config.json');
+  writeFileSync(configFile, JSON.stringify({
+    name: 'reader-fixture',
+    landingPage: { include: ['index', 'retiredFlow', 'reserve'] },
+  }, null, 2));
+  writeFileSync(join(arch, 'library.c4'), `specification {
+  element person { notation 'Patron' }
+  element system { notation 'Software system' }
+  element container { notation 'Container' }
+}
+model {
+  patron = person 'Patron' { description 'Borrows books.' }
+  library = system 'Library' {
+    description 'Manages book loans.'
+    api = container 'Library API' { technology 'Node.js'; description 'Handles reservations.' }
+  }
+  patron -> library.api 'Reserves a book'
+}
+views '02 Orientation' {
+  view index {
+    order 1
+    title 'L1 — Library context'
+    include patron
+    include library with { navigateTo detail }
+  }
+  view detail of library {
+    order 2
+    title 'L2 — Library detail'
+    include patron, library.api
+  }
+}
+views '01 Tasks' {
+  dynamic view reserve {
+    order 2
+    title 'Reserve a book'
+    patron -> library.api 'Submit reservation'
+  }
+}
+`);
+
+  const stale = cli(root, ['validate', '--project', 'reader-fixture', '--model-dir', 'architecture']);
+  assert.equal(stale.valid, true);
+  assert.equal(stale.compiler.warnings.length, 0);
+  const landingFindings = stale.records.findings.filter(f => f.code === 'stale_landing_page_view');
+  assert.equal(landingFindings.length, 1);
+  assert.equal(landingFindings[0].severity, 'warning');
+  assert.match(landingFindings[0].message, /retiredFlow/);
+  assert.doesNotMatch(landingFindings[0].message, /detail/);
+
+  // Removing only retiredFlow clears the advisory; omitted detail view linked via navigateTo stays valid
+  writeFileSync(configFile, JSON.stringify({
+    name: 'reader-fixture',
+    landingPage: { include: ['index', 'reserve'] },
+  }, null, 2));
+  const clean = cli(root, ['validate', '--project', 'reader-fixture', '--model-dir', 'architecture']);
+  assert.equal(clean.valid, true);
+  assert.equal(clean.records.findings.filter(f => f.code === 'stale_landing_page_view').length, 0);
+  assert.equal(clean.records.warnings, 0);
+});

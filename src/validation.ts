@@ -30,6 +30,7 @@ export const ADVISORY_CODES = [
   'non_structural_only_element',
   'unreferenced_element',
   'noop_predicate',
+  'stale_landing_page_view',
 ] as const;
 
 export type AdvisoryCode = (typeof ADVISORY_CODES)[number];
@@ -580,6 +581,42 @@ function normalizeRules(rules?: RuleOverrides): RuleOverrides {
     };
   }
   return normalized;
+}
+
+export function adviseLandingPageInclude(
+  projectId: string,
+  includePatterns: readonly string[] | undefined,
+  views: Record<string, Record<string, unknown>>,
+  location = 'likec4.config.landingPage.include',
+): Finding[] {
+  if (!Array.isArray(includePatterns) || !includePatterns.length) return [];
+  const findings: Finding[] = [];
+  const viewEntries = Object.entries(views);
+  for (const rawPattern of includePatterns) {
+    if (typeof rawPattern !== 'string' || !rawPattern.trim()) continue;
+    const pattern = rawPattern.trim();
+    if (pattern.startsWith('#')) {
+      const tag = pattern.slice(1);
+      const matched = viewEntries.some(([, view]) =>
+        Array.isArray(view.tags) && view.tags.some(t => t === tag));
+      if (!matched) {
+        findings.push({
+          severity: 'warning',
+          code: 'stale_landing_page_view',
+          location,
+          message: `Landing page include pattern "${pattern}" matches no compiled view tag in project "${projectId}"`,
+        });
+      }
+    } else if (!Object.hasOwn(views, pattern)) {
+      findings.push({
+        severity: 'warning',
+        code: 'stale_landing_page_view',
+        location,
+        message: `Landing page include entry "${pattern}" matches no compiled view in project "${projectId}"`,
+      });
+    }
+  }
+  return findings;
 }
 
 export function validateRecords(model: ComputedModel, {

@@ -105,6 +105,17 @@
         "test/validation.test.js",
         "test/cli.test.js"
       ]
+    },
+    {
+      "id": "advise-stale-landing-page-entries",
+      "statement": "c4spec validate MUST emit a non-fatal stale_landing_page_view advisory whenever an explicit landingPage.include entry (exact view ID or #tag selector, following LikeC4 viewer matching rules) matches no compiled view in the selected project, without flagging real views intentionally omitted from a curated landing page.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/validation.test.js",
+        "test/cli.test.js"
+      ]
     }
   ]
 }

@@ -58,7 +58,8 @@
             "l1_l2_continuity": { "$ref": "#/$defs/ruleOverride" },
             "non_structural_only_element": { "$ref": "#/$defs/ruleOverride" },
             "unreferenced_element": { "$ref": "#/$defs/ruleOverride" },
-            "noop_predicate": { "$ref": "#/$defs/ruleOverride" }
+            "noop_predicate": { "$ref": "#/$defs/ruleOverride" },
+            "stale_landing_page_view": { "$ref": "#/$defs/ruleOverride" }
           }
         }
       }
