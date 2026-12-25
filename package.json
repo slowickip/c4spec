@@ -70,7 +70,7 @@
     "ajv-formats": "3.0.1",
     "commander": "15.1.0",
     "likec4": "1.61.1",
-    "skills": "1.10.1"
+    "skills": "1.11.0"
   },
   "devDependencies": {
     "@changesets/changelog-github": "2.0.1",
