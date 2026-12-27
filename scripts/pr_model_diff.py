@@ -487,37 +487,37 @@ def main() -> None:
     args = parser.parse_args()
     try:
         require_filtered_extraction()
-        if not all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (args.base, args.head)):
-            raise ValueError("Expected full Git commit SHAs")
-        merge_base = git("merge-base", args.base, args.head).decode().strip()
-        compiler = args.compiler.resolve(strict=True)
-        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["dependencies"]["likec4"]
-        if compile_model(compiler, Path.cwd(), "--version").strip() != version:
-            raise ValueError(f"Expected LikeC4 {version}")
-        with TemporaryDirectory(prefix="c4spec-pr-views-") as directory:
-            blocks = compare(compiler, merge_base, args.head, args.model_dir or ["architecture"], Path(directory))
-        comment, full = render_comment(
-            blocks, repo=args.repo, run_id=args.run_id, merge_base=merge_base, head=args.head,
-        )
-        args.out.mkdir(parents=True, exist_ok=True)
-        note = comment.encode("utf-8")
-        (args.out / "comment.md").write_bytes(note)
-        diagrams_path = args.out / "diagrams.md"
-        if full:
-            write_png_inputs(full, args.out)
-        else:
-            diagrams_path.unlink(missing_ok=True)
-        (args.out / "metadata.json").write_text(json.dumps({
-            "repo": args.repo,
-            "pr": args.pr,
-            "runId": args.run_id,
-            "base": args.base,
-            "head": args.head,
-            "commentBytes": len(note),
-        }), encoding="utf-8")
     except UnsupportedPythonError as error:
         print(error, file=sys.stderr)
         raise SystemExit(1) from None
+    if not all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (args.base, args.head)):
+        raise ValueError("Expected full Git commit SHAs")
+    merge_base = git("merge-base", args.base, args.head).decode().strip()
+    compiler = args.compiler.resolve(strict=True)
+    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["dependencies"]["likec4"]
+    if compile_model(compiler, Path.cwd(), "--version").strip() != version:
+        raise ValueError(f"Expected LikeC4 {version}")
+    with TemporaryDirectory(prefix="c4spec-pr-views-") as directory:
+        blocks = compare(compiler, merge_base, args.head, args.model_dir or ["architecture"], Path(directory))
+    comment, full = render_comment(
+        blocks, repo=args.repo, run_id=args.run_id, merge_base=merge_base, head=args.head,
+    )
+    args.out.mkdir(parents=True, exist_ok=True)
+    note = comment.encode("utf-8")
+    (args.out / "comment.md").write_bytes(note)
+    diagrams_path = args.out / "diagrams.md"
+    if full:
+        write_png_inputs(full, args.out)
+    else:
+        diagrams_path.unlink(missing_ok=True)
+    (args.out / "metadata.json").write_text(json.dumps({
+        "repo": args.repo,
+        "pr": args.pr,
+        "runId": args.run_id,
+        "base": args.base,
+        "head": args.head,
+        "commentBytes": len(note),
+    }), encoding="utf-8")
 
 
 if __name__ == "__main__":
