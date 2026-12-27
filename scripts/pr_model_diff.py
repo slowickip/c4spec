@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
+import inspect
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -34,6 +35,25 @@ MERMAID_FENCE = re.compile(r"^(`{3,})mermaid\n(.*?)^\1\n", re.MULTILINE | re.DOT
 COLLAPSED_LABEL = "[...]"
 
 
+class UnsupportedPythonError(RuntimeError):
+    """Raised when the running Python lacks a feature required for safe extraction."""
+
+
+REQUIRED_PYTHON_MESSAGE = (
+    'This script requires Python 3.11.4 or later because it needs '
+    'TarFile.extractall(..., filter="data")'
+)
+
+
+def require_filtered_extraction() -> None:
+    try:
+        parameters = inspect.signature(tarfile.TarFile.extractall).parameters
+    except (TypeError, ValueError):
+        parameters = {}
+    if "filter" not in parameters:
+        raise UnsupportedPythonError(REQUIRED_PYTHON_MESSAGE)
+
+
 @dataclass(frozen=True)
 class Diagram:
     mermaid: str
@@ -49,6 +69,7 @@ def git(*args: str) -> bytes:
 def snapshot(revision: str, model_dir: str, destination: Path) -> Path | None:
     if not git("ls-tree", revision, "--", model_dir):
         return None
+    require_filtered_extraction()
     with tarfile.open(fileobj=io.BytesIO(git("archive", revision, "--", model_dir))) as archive:
         if any(not (entry.isfile() or entry.isdir()) for entry in archive.getmembers()):
             raise ValueError(f"Only regular files may be rendered in {model_dir}")
@@ -464,34 +485,39 @@ def main() -> None:
     parser.add_argument("--model-dir", action="append", type=project_path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    if not all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (args.base, args.head)):
-        raise ValueError("Expected full Git commit SHAs")
-    merge_base = git("merge-base", args.base, args.head).decode().strip()
-    compiler = args.compiler.resolve(strict=True)
-    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["dependencies"]["likec4"]
-    if compile_model(compiler, Path.cwd(), "--version").strip() != version:
-        raise ValueError(f"Expected LikeC4 {version}")
-    with TemporaryDirectory(prefix="c4spec-pr-views-") as directory:
-        blocks = compare(compiler, merge_base, args.head, args.model_dir or ["architecture"], Path(directory))
-    comment, full = render_comment(
-        blocks, repo=args.repo, run_id=args.run_id, merge_base=merge_base, head=args.head,
-    )
-    args.out.mkdir(parents=True, exist_ok=True)
-    note = comment.encode("utf-8")
-    (args.out / "comment.md").write_bytes(note)
-    diagrams_path = args.out / "diagrams.md"
-    if full:
-        write_png_inputs(full, args.out)
-    else:
-        diagrams_path.unlink(missing_ok=True)
-    (args.out / "metadata.json").write_text(json.dumps({
-        "repo": args.repo,
-        "pr": args.pr,
-        "runId": args.run_id,
-        "base": args.base,
-        "head": args.head,
-        "commentBytes": len(note),
-    }), encoding="utf-8")
+    try:
+        require_filtered_extraction()
+        if not all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (args.base, args.head)):
+            raise ValueError("Expected full Git commit SHAs")
+        merge_base = git("merge-base", args.base, args.head).decode().strip()
+        compiler = args.compiler.resolve(strict=True)
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["dependencies"]["likec4"]
+        if compile_model(compiler, Path.cwd(), "--version").strip() != version:
+            raise ValueError(f"Expected LikeC4 {version}")
+        with TemporaryDirectory(prefix="c4spec-pr-views-") as directory:
+            blocks = compare(compiler, merge_base, args.head, args.model_dir or ["architecture"], Path(directory))
+        comment, full = render_comment(
+            blocks, repo=args.repo, run_id=args.run_id, merge_base=merge_base, head=args.head,
+        )
+        args.out.mkdir(parents=True, exist_ok=True)
+        note = comment.encode("utf-8")
+        (args.out / "comment.md").write_bytes(note)
+        diagrams_path = args.out / "diagrams.md"
+        if full:
+            write_png_inputs(full, args.out)
+        else:
+            diagrams_path.unlink(missing_ok=True)
+        (args.out / "metadata.json").write_text(json.dumps({
+            "repo": args.repo,
+            "pr": args.pr,
+            "runId": args.run_id,
+            "base": args.base,
+            "head": args.head,
+            "commentBytes": len(note),
+        }), encoding="utf-8")
+    except UnsupportedPythonError as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":
