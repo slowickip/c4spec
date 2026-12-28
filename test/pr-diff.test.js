@@ -211,6 +211,83 @@ views {
   assert.equal(existsSync(join(outZero, 'diagrams.md')), false);
 });
 
+test('c4spec pr-diff shows where a change without diagram changes sits (#57)', t => {
+  const temp = setup(t);
+  const root = join(temp, 'consumer');
+  mkdirSync(join(root, 'architecture'), { recursive: true });
+  mkdirSync(join(root, 'c4spec', 'changes'), { recursive: true });
+  run('git', ['init', '-q'], root);
+  run('git', ['config', 'user.email', 'test@example.invalid'], root);
+  run('git', ['config', 'user.name', 'C4Spec test'], root);
+  const save = message => {
+    run('git', ['add', '.'], root);
+    run('git', ['commit', '-qm', message], root);
+    return run('git', ['rev-parse', 'HEAD'], root).trim();
+  };
+  const record = (name, scope) =>
+    writeFileSync(join(root, 'c4spec', 'changes', name), JSON.stringify({ schemaVersion: 1, id: 'change', scope }));
+  const compare = (base, head, name) => {
+    const out = join(temp, name);
+    const result = JSON.parse(run(process.execPath, [
+      bin, '--json', 'pr-diff', '--base', base, '--head', head, '--out', out,
+    ], root));
+    assert.equal(readFileSync(join(out, 'comment.md'), 'utf8') === '', result.totalViews === 0);
+    assert.equal(existsSync(join(out, 'context.md')), result.hasContext);
+    return result.hasContext ? readFileSync(join(out, 'context.md'), 'utf8') : '';
+  };
+  const modelFile = join(root, 'architecture', 'model.c4');
+  const model = `specification {
+  element system
+  element app
+}
+model {
+  lib = system 'Library' {
+    api = app 'API'
+    worker = app 'Worker'
+    api -> worker 'Queues work'
+  }
+  mail = system 'Mail'
+  lib.worker -> mail 'Sends notices'
+}
+views {
+  view index { title 'Context' include lib, mail }
+  view containers of lib { title 'Containers' include * }
+}
+`;
+  writeFileSync(modelFile, model);
+  const base = save('Model');
+
+  record('change.json', ['lib.api', 'lib.planned']);
+  const added = save('Add record');
+  const context = compare(base, added, 'added');
+  assert.match(context, /Context only: the diagrams did not change/);
+  assert.match(context, /\*\*Containers\*\*/);
+  assert.match(context, /"◆ API"/);
+  assert.match(context, /stroke:#a855f7/);
+  assert.doesNotMatch(context, /◆ (?:Library|Worker|Mail)/);
+  assert.match(context, /not shown in a diagram here: `lib\.planned`/);
+
+  // An edited record counts too. The boundary of a view can be the touched element.
+  record('change.json', ['lib']);
+  const edited = save('Edit record');
+  assert.match(compare(added, edited, 'edited'), /"◆ Library"/);
+
+  // Malformed records, removed records and other files give no context.
+  writeFileSync(join(root, 'c4spec', 'changes', 'broken.json'), '{');
+  const broken = save('Broken record');
+  assert.equal(compare(edited, broken, 'broken'), '');
+  rmSync(join(root, 'c4spec', 'changes'), { recursive: true });
+  const removed = save('Remove records');
+  assert.equal(compare(broken, removed, 'removed'), '');
+
+  // A visible diagram change needs no context.
+  mkdirSync(join(root, 'c4spec', 'changes'));
+  record('change.json', ['lib.api']);
+  writeFileSync(modelFile, model.replace("'Queues work'", "'Publishes events'"));
+  const visible = save('Change model');
+  assert.equal(compare(removed, visible, 'visible'), '');
+});
+
 test('c4spec pr-diff expands collapsed [...] edges to exact added and removed relations', () => {
   const temp = mkdtempSync(join(tmpdir(), 'c4spec-pr-diff-collapsed-'));
   const root = join(temp, 'repo');

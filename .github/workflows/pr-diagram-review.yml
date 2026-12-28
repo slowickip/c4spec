@@ -23,6 +23,11 @@ on:
         type: boolean
         required: false
         default: true
+      comment_on_no_changes:
+        description: 'Post a short comment when no diagram changes (false removes the comment instead)'
+        type: boolean
+        required: false
+        default: true
       node_version:
         description: 'Node.js version to install on the runner'
         type: string
@@ -130,6 +135,7 @@ jobs:
           name: c4spec-pr-model-diff
           path: |
             ${{ runner.temp }}/c4spec-pr-model-diff/comment.md
+            ${{ runner.temp }}/c4spec-pr-model-diff/context.md
             ${{ runner.temp }}/c4spec-pr-model-diff/metadata.json
           if-no-files-found: error
           retention-days: 1
@@ -158,6 +164,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          COMMENT_ON_NO_CHANGES: ${{ inputs.comment_on_no_changes }}
         run: |
           set -euo pipefail
           folder="$RUNNER_TEMP/c4spec-pr-model-diff"
@@ -175,6 +182,17 @@ jobs:
             test "$(sed -n '1p' "$note")" = "$marker"
             grep -qF "$PR_HEAD" "$note"
             grep -Fxq "[Download rendered diagrams](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID#artifacts)" "$note"
+          elif [ "$COMMENT_ON_NO_CHANGES" = true ]; then
+            # Written here, not in the prepare job, so that it works with every CLI version.
+            note="$RUNNER_TEMP/c4spec-no-changes.md"
+            printf '%s\n### No visible LikeC4 diagram changes\n\nCompared PR head `%s` with its merge base on `%s`. [Workflow run](%s)\n' \
+              "$marker" "$PR_HEAD" "$PR_BASE" \
+              "https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID" > "$note"
+            context="$folder/context.md"
+            if [ -s "$context" ] && [ "$(cat "$note" "$context" | wc -c)" -lt 60000 ]; then
+              { echo; cat "$context"; } >> "$note"
+            fi
+            bytes="$(wc -c < "$note" | tr -d '[:space:]')"
           fi
 
           existing="$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate \

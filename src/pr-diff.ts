@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, join, resolve } from 'node:path';
 import { assertCompiler, exportModel, likec4, listDiffs, validModel } from './likec4.js';
 import type { ComputedModel } from './model.js';
-import { InputError, isObject } from './process.js';
+import { InputError, errorMessage, isObject } from './process.js';
 import {
   commit, committedModelDirectory, git, hasModel, modelPatch, modelSnapshot,
   relativeModel, resolveWorkspace, scratch,
@@ -11,6 +11,8 @@ import {
 export const PR_DIFF_MARKER = '<!-- c4spec-native-likec4-diff-review -->';
 export const DEFAULT_MAX_COMMENT_BYTES = 60_000;
 export const MAX_INLINE_DELTA_ITEMS = 12;
+// Room for the note that the publisher puts above the context, and for the list of missing elements.
+const CONTEXT_RESERVED_BYTES = 3_000;
 const MAX_NODES = 40;
 const MAX_EDGES = 80;
 
@@ -48,7 +50,8 @@ interface UnderlyingRelation {
 
 interface OverlayNode extends Record<string, unknown> {
   id: string;
-  state: 'unchanged' | 'added' | 'removed' | 'modified';
+  // 'touched' marks an unchanged element that a change record names in its scope.
+  state: 'unchanged' | 'added' | 'removed' | 'modified' | 'touched';
 }
 
 interface OverlayEdge extends Record<string, unknown> {
@@ -335,8 +338,8 @@ function renderOverlay(overlay: Overlay, outline: OutlineStyle): string {
   const lines = [`flowchart ${outline.direction}`];
   const changedBoxes: [string, string][] = [];
   const nodeStyles: string[] = [];
-  const accents: Record<string, string> = { added: '#3fb950', removed: '#f85149', modified: '#ea580c' };
-  const signs: Record<string, string> = { added: '+', removed: '−', modified: '~' };
+  const accents: Record<string, string> = { added: '#3fb950', removed: '#f85149', modified: '#ea580c', touched: '#a855f7' };
+  const signs: Record<string, string> = { added: '+', removed: '−', modified: '~', touched: '◆' };
 
   const changeStyle = (state: string) => {
     if (!(state in accents)) return [];
@@ -1444,6 +1447,91 @@ export function writePngInputs(document: string, outputDir: string): string[] {
   return names;
 }
 
+interface ChangeRecord {
+  project: string;
+  scope: string[];
+}
+
+function changedRecords(root: string, base: string, head: string): ChangeRecord[] {
+  const paths = git(root, ['diff', '--name-only', '--no-renames', '--diff-filter=AM', '-z', base, head,
+    '--', ':(top,glob)**/c4spec/changes/*.json']).split('\0').filter(Boolean);
+  return paths.flatMap(path => {
+    let record: unknown;
+    try {
+      record = JSON.parse(git(root, ['show', `${head}:${path}`]));
+    } catch {
+      return []; // c4spec validate reports malformed records.
+    }
+    if (!isObject(record) || !Array.isArray(record.scope)) return [];
+    const scope = record.scope.filter((id): id is string => typeof id === 'string' && id !== '');
+    return scope.length ? [{ project: path.replace(/(?:^|\/)c4spec\/changes\/[^/]+$/, ''), scope }] : [];
+  });
+}
+
+function codeList(ids: string[]): string {
+  const shown = ids.slice(0, MAX_INLINE_DELTA_ITEMS).map(id => '`' + id.replace(/[`\s]/g, '').slice(0, 120) + '`');
+  if (ids.length > shown.length) shown.push(`${ids.length - shown.length} more`);
+  return shown.join(', ');
+}
+
+/** Mark touched elements in the current element view that shows most of them, preferring the smallest view. */
+function touchedView(diagrams: Map<string, DiagramSnapshot>, touched: Set<string>) {
+  const candidates = [...diagrams.values()]
+    .filter(diagram => diagram.view._type === 'element')
+    .map(diagram => ({
+      diagram,
+      shown: diagram.view.nodes.map(node => String(node.id)).filter(id => touched.has(id)),
+    }))
+    .filter(item => item.shown.length)
+    .sort((a, b) => b.shown.length - a.shown.length ||
+      a.diagram.view.nodes.length - b.diagram.view.nodes.length ||
+      (a.diagram.view.id < b.diagram.view.id ? -1 : 1));
+  for (const { diagram, shown } of candidates) {
+    const title = diagram.view.title || diagram.view.id;
+    try {
+      const view = visibleGraph(diagram.view);
+      const overlay = buildViewOverlay(view, view, view.id, title, true);
+      for (const node of overlay.nodes) if (touched.has(node.id)) node.state = 'touched';
+      return { title, shown, block: renderOutlined(overlay, undefined, diagram) };
+    } catch (error) {
+      if (!(error instanceof UnsupportedOverlay)) throw error;
+    }
+  }
+  return undefined;
+}
+
+/** Show where a change without visible diagram changes sits in the current architecture. */
+function renderChangeContext(
+  root: string, base: string, head: string, modelDirs: string[], maxBytes: number, project?: string,
+): string {
+  const records = changedRecords(root, base, head);
+  if (!records.length) return '';
+  const intro = '#### Where this change sits\n\n_Context only: the diagrams did not change. ' +
+    '◆ marks elements in the scope of the change records in this pull request._\n\n';
+  const missing = new Set(records.flatMap(record => record.scope));
+  let views = '';
+  scratch(temp => {
+    for (const [index, modelDir] of modelDirs.entries()) {
+      const touched = new Set(records
+        .filter(({ project: folder }) => !folder || modelDir === folder || modelDir.startsWith(folder + '/'))
+        .flatMap(record => record.scope));
+      if (!touched.size) continue;
+      const work = join(temp, String(index));
+      mkdirSync(work);
+      const model = modelSnapshot(root, head, modelDir, join(work, 'model'));
+      if (!hasModel(model)) continue;
+      const found = touchedView(collectDiagramMap(model, join(work, 'views'), project), touched);
+      if (!found) continue;
+      const section = `**${escapeHeading(found.title)}**\n\n${found.block}\n`;
+      if (Buffer.byteLength(intro + views + section, 'utf8') > maxBytes) continue;
+      views += section;
+      for (const id of found.shown) missing.delete(id);
+    }
+  });
+  const rest = missing.size ? `In scope, but not shown in a diagram here: ${codeList([...missing])}\n` : '';
+  return intro + views + rest;
+}
+
 export function prDiffCommand(options: PrDiffOptions) {
   const { root } = resolveWorkspace(options.repo, true);
   const requestedBase = commit(root, options.base);
@@ -1508,6 +1596,21 @@ export function prDiffCommand(options: PrDiffOptions) {
     rmSync(diagramsPath);
   }
 
+  // A separate file: earlier publishers accept only diagram changes in comment.md.
+  const contextPath = join(outDir, 'context.md');
+  let context = '';
+  if (!blocks.length) {
+    try {
+      const budget = (options.maxBytes ?? DEFAULT_MAX_COMMENT_BYTES) - CONTEXT_RESERVED_BYTES;
+      context = renderChangeContext(root, mergeBase, head, modelDirs, budget, options.project);
+    } catch (error) {
+      // Context is optional, so a problem here must not fail the diagram review.
+      console.error('Could not show where the change sits: ' + errorMessage(error));
+    }
+  }
+  if (context) writeFileSync(contextPath, context, 'utf8');
+  else rmSync(contextPath, { force: true });
+
   const metadata = {
     repo: githubRepo ?? null,
     pr: options.pr ?? null,
@@ -1530,6 +1633,7 @@ export function prDiffCommand(options: PrDiffOptions) {
     modelDirs,
     hasDiagrams: diagramNames.length > 0,
     diagramCount: diagramNames.length,
+    hasContext: context !== '',
     ...rendered,
     comment: undefined,
     full: undefined,
