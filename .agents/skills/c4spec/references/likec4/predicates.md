@@ -103,6 +103,8 @@ exclude * -> * where target.metadata.zone is "restricted"
 
 Use the same `where` forms with `include`.
 
+A filtered relationship predicate also matches relationships of elements nested inside its named endpoint: `include x -> * where source.tag is #hot` keeps `x.child -> y` when `x.child` has the tag. LikeC4 1.61.1 dropped these, so views that use this form can gain nodes and edges after an upgrade.
+
 In deployment views, instance tags are cumulative; instance metadata replaces logical metadata as a whole when present, otherwise logical metadata is the fallback.
 
 **Deployment ancestor gotcha:** Relationship predicates on an ancestor deployment node (for example `exclude prod -> outside.mailer`) do **not** match inherited edges originating from nested instances (`prod.ns.api -> outside.mailer`). Use descendant expansion (`exclude prod.** -> outside.mailer`) or the exact instance path (`exclude prod.ns.api -> outside.mailer`), and verify the computed view when excluding nodes or edges.

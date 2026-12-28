@@ -97,7 +97,7 @@ bunx likec4@1.62.0 export json -o model.json --pretty --skip-layout [project-dir
 bunx likec4@1.62.0 export drawio --all-in-one -o ./diagrams [project-dir]
 ```
 
-**export png** options: `--outdir` (`-o`), `--theme` [light|dark] (`--light` / `--dark`), `--flat`, `--filter` (`-f`, glob patterns), `--seq` (sequence layout for dynamic views), `--notation` (include view notation panel in PNG; default `false`), `--notation-position` [`top-left`|`top-right`|`bottom-left`|`bottom-right`, default `bottom-right`], `--notation-text` [`short`|`full`|`kind`, default `short`], `--description` (include view description in PNG; default `false`), `--timeout` (default 15s)
+**export png** options: `--outdir` (`-o`), `--theme` [light|dark] (`--light` / `--dark`), `--flat`, `--filter` (`-f`, glob patterns), `--seq` (sequence layout for dynamic views), `--notation` (include view notation panel in PNG; default `false`), `--notation-position` [`top-left`|`top-right`|`bottom-left`|`bottom-right`, default `bottom-right`], `--notation-text` [`short`|`full`|`kind`, default `short`], `--description` (include view description in PNG; default `false`), `--timeout` (default 15s), `--concurrency` (`-j`, views captured in parallel; default 4)
 **export json** options: `--outfile` (`-o`, default "likec4.json"), `--pretty`, `--skip-layout`
 **export drawio** options: `--outdir` (`-o`), `--all-in-one`, `--roundtrip`, `--uncompressed`, `--profile` [default|leanix]
 

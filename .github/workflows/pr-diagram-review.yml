@@ -4,10 +4,10 @@ on:
   workflow_call:
     inputs:
       c4spec_version:
-        description: 'Pinned @slowickip/c4spec version (e.g. 0.1.0-alpha.6 or latest)'
+        description: 'Pinned @slowickip/c4spec version or dist-tag (e.g. 0.1.0-alpha.8 or alpha)'
         type: string
         required: false
-        default: 'latest'
+        default: 'alpha'
       model_dirs:
         description: 'Optional space- or newline-separated model directories (defaults to auto-detection)'
         type: string
@@ -27,7 +27,7 @@ on:
         description: 'Node.js version to install on the runner'
         type: string
         required: false
-        default: '22.23.3'
+        default: '22.24.0'
 
 permissions:
   contents: read

@@ -10,7 +10,7 @@ The `model` block defines the logical architecture: elements (systems, container
 - Relationships cannot exist directly between parent and child — move them outside the parent element.
 - `this` and `it` are aliases for the current element inside a nested relationship.
 - Cross-file references require the full FQN (e.g. `cloud.backend.api`); short names are file-scoped.
-- `extend FQN { }` adds tags, metadata, and links to an existing element without redefining it.
+- `extend FQN { }` adds tags, metadata, and links to an existing element without redefining it. It can also set `description`, `summary` and `technology` that the element does not define itself; see [Extend Patterns](#extend-patterns).
 
 ## Syntax
 
@@ -51,7 +51,7 @@ model {
   // Extend existing element (by FQN, from any file)
   extend FQN {
     TAGS                                    // additional tags to apply
-    PROPERTIES                              // only `metadata` and `link` are allowed
+    PROPERTIES                              // `metadata`, `link`, and missing `description`, `summary`, `technology`
     NESTED_ELEMENTS | RELATIONSHIPS         // additional children or edges
   }
 
@@ -235,6 +235,12 @@ extend cloud.backend.api {
   link https://github.com/example-org/cloud/blob/main/docs/adr-002.md "Scaling decision"
 }
 
+// Fill in fields that the element does not define itself:
+extend cloud.backend.api {
+  summary "Public API"
+  technology "Node.js"
+}
+
 // Extend an untyped relationship:
 extend cloud.ui.dashboard -> cloud.backend.api {
   metadata { sla "99.9%" }
@@ -248,3 +254,13 @@ extend cloud.ui.dashboard -[http]-> cloud.backend.api "calls" {
 // Wrong: if a typed relationship exists, this silently targets the wrong relation
 // extend cloud.ui.dashboard -> cloud.backend.api "calls" { ... }
 ```
+
+Limits of `extend` in LikeC4 1.62.0:
+
+- A value inherited from the element kind is a default, so `extend` can replace
+  it. Setting a `description`, `summary` or `technology` that the element
+  defines itself is an error; edit the element instead.
+- `extend` cannot set a `title`.
+- On a relationship, `extend` can set a missing `description` or `technology`.
+- Inside a `diff`, `extend` accepts only tags, links and metadata. See
+  [diffs.md](diffs.md).

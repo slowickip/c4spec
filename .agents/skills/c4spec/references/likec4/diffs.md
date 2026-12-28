@@ -30,7 +30,8 @@ diff rfc1 'RFC-1: Payments service' {
 
 Validate before listing. An invalid extension can yield an empty, successful
 `diff list` while validate/apply reject it. Existing element extensions support
-tags, links and metadata, not title, description or technology. Views and those
+tags, links and metadata, not title, description, summary or technology, even
+when the element does not define them yet. Views and those
 properties use direct Git edits with source/computed review; preserve identity.
 A successful dry-run alone does not establish overlap-free apply. Apply only
 in scratch during verification; real model apply needs explicit authorization.

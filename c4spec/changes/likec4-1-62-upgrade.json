@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "likec4-1-62-upgrade",
+  "intent": "Upgrade the validated LikeC4 compiler from 1.61.1 to 1.62.0 and skills from 1.10.1 to 1.12.2, raise the Node.js 22.x minimum to 22.24.0, and update the guidance for changed LikeC4 behavior (#49). Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "package.json",
+      "state": "declared",
+      "note": "Pins likec4 1.62.0 and skills 1.12.2 and raises the Node.js 22.x minimum to 22.24.0."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/references/likec4/model.md",
+      "state": "declared",
+      "note": "Documents which fields extend can set in the model, and the narrower limits inside a diff."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/references/likec4/deployment.md",
+      "state": "declared",
+      "note": "Documents with overrides and rank blocks in deployment views."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec-propose/references/model-first.md",
+      "state": "declared",
+      "note": "States that extend inside a diff accepts only tags, links and metadata on 1.62.0."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "tests/test_skill_sources.py",
+      "state": "declared",
+      "note": "Checks the 1.62.0 pin and the extend guidance."
+    }
+  ]
+}

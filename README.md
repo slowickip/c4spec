@@ -14,7 +14,7 @@ and visual comparison.
   architectural specification.
 
 **Alpha preview.** The CLI supports single-repository
-projects using Git, bundled LikeC4 **1.62.0**, and Node.js **22.23.3 or
+projects using Git, bundled LikeC4 **1.62.0**, and Node.js **22.24.0 or
 later in the 22.x line**, **24.x**, or **26.x**.
 
 ## Install and try the CLI
@@ -166,10 +166,10 @@ The current model remains **As-is**; the LikeC4 viewer shows **As-is /
 Changes (red removals, green additions) / To-be**. There is **no mandatory
 per-change JSON file** and no second architecture model.
 
-**Supported change types matter.** Native 1.61 diffs support adding/removing
+**Supported change types matter.** Native 1.62.0 diffs support adding/removing
 elements and relationships, and extending tags/links/metadata. Existing
-element title/description/technology edits and view changes use ordinary Git
-source edits plus computed/source review, even on 1.61. Preserve element
+element title/description/summary/technology edits and view changes use ordinary Git
+source edits plus computed/source review. Preserve element
 identity; do not delete/recreate a node just to obtain red/green colors.
 Validate first: `diff list` alone can exit successfully for invalid syntax.
 

@@ -30,7 +30,9 @@ checks decide whether an example is valid; prose alone is not evidence.
   views are selective additions, not replacements for context/container views.
 - Preserve logical identity. In 1.62.0, native `diff` can add/remove elements
   and relationships and extend existing tags/links/metadata. Existing element
-  title/description/technology and authored views need direct Git edits.
+  title/description/summary/technology and authored views need direct Git edits.
+  Outside a `diff`, `extend` can fill in a missing description, summary or
+  technology; see [model.md](model.md).
 - Always validate before `diff list`; list can exit zero for invalid syntax.
   Dry-run is not sufficient evidence that overlapping apply will succeed.
   Test apply/discard on scratch copies; real apply needs the user's existing

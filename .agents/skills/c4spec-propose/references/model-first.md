@@ -15,7 +15,7 @@ remains As-is; LikeC4 visualizes **As-is / Changes / To-be**, then
 `likec4 diff apply NAME` writes the resulting canonical graph and deletes
 the temporary diff. Never model the old and proposed nodes as two *current*
 nodes just to simulate colors. Keep stable element identity when merely
-modifying one logical element. Native 1.61 cannot change its title, description or technology through an extension; use direct Git edits and source/computed review for those properties and for views, even on 1.61.
+modifying one logical element. Inside a native `diff` on 1.62.0, `extend` accepts only tags, links and metadata: it cannot set a title, description, summary or technology, even when the element has none. In the ordinary `model`, `extend` can add a missing description, summary or technology, but that is a direct Git edit, not a proposal. Use direct Git edits and source/computed review for those properties and for views.
 
 **No per-change JSON file is required for architecture-only native diffs.**
 Use the Git branch/PR for review intent, rationale and approval. Existing

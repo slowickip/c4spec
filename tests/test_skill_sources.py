@@ -161,6 +161,11 @@ class SkillSourceTests(unittest.TestCase):
         self.assertNotIn("Static exports (PNGs/Mermaid) do **not**\ninclude the viewer's legend", governance)
         for needle in ("reader-level visual check", "laptop viewport", "**Start**", "reading size", "remains unverified"):
             self.assertIn(needle, maintain)
+        # Issue #49: LikeC4 1.62.0 extends more fields in a model than in a diff
+        propose_ref = (SKILLS / "c4spec-propose/references/model-first.md").read_text(encoding="utf-8")
+        self.assertIn("`extend` accepts only tags, links and metadata", propose_ref)
+        model_ref = (SKILLS / "c4spec/references/likec4/model.md").read_text(encoding="utf-8")
+        self.assertIn("Inside a `diff`, `extend` accepts only tags, links and metadata", model_ref)
         # Issue #38: landing-page selection vs display order
         config_ref = (SKILLS / "c4spec/references/likec4/configuration.md").read_text(encoding="utf-8")
         self.assertIn("stale_landing_page_view", config_ref)
