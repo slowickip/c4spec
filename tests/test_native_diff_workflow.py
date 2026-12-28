@@ -7,13 +7,20 @@ undone or silently blurred.
 """
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "native-diff.yml"
 DIFF_WORKFLOW = ROOT / ".github" / "workflows" / "pr-model-diff.yml"
+REUSABLE_WORKFLOW = ROOT / ".github" / "workflows" / "pr-diagram-review.yml"
 SAME_REPO = "if: github.event.pull_request.head.repo.full_name == github.repository"
 PERMISSION_LINE = re.compile(r"^ +([a-z-]+): (read|write|none)$", flags=re.M)
 STEP = re.compile(
@@ -102,6 +109,98 @@ class NativeDiffWorkflowCustodyTests(unittest.TestCase):
                 declared = set(re.findall(r"^ {10}([A-Z][A-Z0-9_]*): ", env_part, flags=re.M))
                 used = set(re.findall(r"\$\{?([A-Z][A-Z0-9_]*)", script))
                 self.assertEqual(used - declared - RUNNER_PROVIDED, set(), label)
+
+
+FAKE_GH = """#!/usr/bin/env bash
+case "$*" in
+  *"--method"*)
+    printf '%s\\n' "$3 $4" >> "$FAKE_LOG"
+    for arg in "$@"; do case "$arg" in body=@*) cat "${arg#body=@}" > "$FAKE_BODY" ;; esac; done ;;
+  *"/comments"*) printf '%s' "$FAKE_EXISTING" ;;
+  *) printf '%s' "$FAKE_LIVE" ;;
+esac
+"""
+
+
+def publish_script(workflow: Path) -> str:
+    publish = jobs(workflow.read_text(encoding="utf-8"))["publish"]
+    return textwrap.dedent(publish.split("\n        run: |\n", 1)[1])
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("jq"), "The publish step needs bash and jq")
+class PublishStepTests(unittest.TestCase):
+    """Run the real publish step against a stub of the GitHub CLI."""
+
+    BASE, HEAD = "a" * 40, "b" * 40
+    MARKER = "<!-- c4spec-native-likec4-diff-review -->"
+    RUN = "https://github.com/owner/repo/actions/runs/100"
+
+    def publish(self, workflow, comment="", *, context="", existing="", enabled="true", live_head=HEAD):
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            folder = temp / "c4spec-pr-model-diff"
+            folder.mkdir()
+            (folder / "comment.md").write_text(comment, encoding="utf-8")
+            if context:
+                (folder / "context.md").write_text(context, encoding="utf-8")
+            (folder / "metadata.json").write_text(json.dumps({
+                "repo": "owner/repo", "pr": 7, "runId": 100, "base": self.BASE,
+                "head": self.HEAD, "commentBytes": len(comment.encode("utf-8")),
+            }), encoding="utf-8")
+            gh = temp / "gh"
+            gh.write_text(FAKE_GH, encoding="utf-8")
+            gh.chmod(0o755)
+            log, body = temp / "log", temp / "body"
+            subprocess.run(["bash", "-c", publish_script(workflow)], check=True, capture_output=True, env={
+                "PATH": f"{temp}{os.pathsep}{os.environ['PATH']}",
+                "RUNNER_TEMP": str(temp), "GITHUB_RUN_ID": "100", "GH_REPO": "owner/repo",
+                "PR_NUMBER": "7", "PR_BASE": self.BASE, "PR_HEAD": self.HEAD,
+                "COMMENT_ON_NO_CHANGES": enabled, "FAKE_LOG": str(log), "FAKE_BODY": str(body),
+                "FAKE_EXISTING": existing, "FAKE_LIVE": f"open {self.BASE} {live_head}",
+            })
+            return (log.read_text(encoding="utf-8").splitlines() if log.exists() else [],
+                    body.read_text(encoding="utf-8") if body.exists() else "")
+
+    def each_workflow(self):
+        for workflow in (DIFF_WORKFLOW, REUSABLE_WORKFLOW):
+            with self.subTest(workflow=workflow.name):
+                yield workflow
+
+    def test_no_diagram_change_posts_or_updates_a_short_note(self):
+        for workflow in self.each_workflow():
+            calls, body = self.publish(workflow)
+            self.assertEqual(calls, ["POST repos/owner/repo/issues/7/comments"])
+            self.assertTrue(body.startswith(self.MARKER + "\n"))
+            for text in ("No visible LikeC4 diagram changes", self.BASE, self.HEAD, f"[Workflow run]({self.RUN})"):
+                self.assertIn(text, body)
+            calls, updated = self.publish(workflow, existing="42")
+            self.assertEqual(calls, ["PATCH repos/owner/repo/issues/comments/42"])
+            self.assertEqual(updated, body)
+
+    def test_context_follows_the_note_only_when_no_diagram_changes_and_it_fits(self):
+        context = "#### Where this change sits\n\ncontext\n"
+        for workflow in self.each_workflow():
+            _, note = self.publish(workflow)
+            self.assertEqual(self.publish(workflow, context=context)[1], f"{note}\n{context}")
+            self.assertEqual(self.publish(workflow, context="x" * 60_000)[1], note)
+            self.assertEqual(self.publish(workflow, context=context, enabled="false"), ([], ""))
+
+    def test_opt_out_stays_silent_and_removes_an_earlier_comment(self):
+        for workflow in self.each_workflow():
+            self.assertEqual(self.publish(workflow, enabled="false"), ([], ""))
+            self.assertEqual(self.publish(workflow, enabled="false", existing="42"),
+                             (["DELETE repos/owner/repo/issues/comments/42"], ""))
+
+    def test_diagram_comment_is_published_unchanged(self):
+        comment = (f"{self.MARKER}\n### LikeC4 diagram changes\n\nPR head: `{self.HEAD}`\n\n"
+                   f"[Download rendered diagrams]({self.RUN}#artifacts)\n")
+        for workflow in self.each_workflow():
+            self.assertEqual(self.publish(workflow, comment, existing="42"),
+                             (["PATCH repos/owner/repo/issues/comments/42"], comment))
+
+    def test_outdated_run_posts_nothing(self):
+        for workflow in self.each_workflow():
+            self.assertEqual(self.publish(workflow, live_head="c" * 40), ([], ""))
 
 
 if __name__ == "__main__":

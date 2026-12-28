@@ -87,9 +87,20 @@
     },
     {
       "id": "pr-review-read-write-job-isolation",
-      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and clears stale bot comments on zero visible changes.",
+      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and on zero visible changes replaces the bot comment with a short no-changes note, or clears it when comment_on_no_changes is false.",
       "appliesTo": [
         "c4spec.prReview"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js",
+        "tests/test_native_diff_workflow.py"
+      ]
+    },
+    {
+      "id": "pr-diff-change-context",
+      "statement": "When no diagram visibly changes and the pull request adds or edits a record in c4spec/changes, c4spec pr-diff MUST write context.md with a current element view that marks the elements in the record's scope, MUST label it as context rather than a model change, MUST keep comment.md empty so that earlier publishers still work, and MUST NOT fail the review when the context cannot be rendered.",
+      "appliesTo": [
+        "c4spec.cli"
       ],
       "verificationRefs": [
         "test/pr-diff.test.js"

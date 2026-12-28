@@ -246,8 +246,11 @@ element views (falling back to Before / After for dynamic, deployment, or layout
 changes), summarize counts (`+added · ~modified · −removed`, `Showing N of M`
 inline), and always include the full set of diagrams in the downloadable
 **c4spec-rendered-diagrams** artifact (even when large or first-model PRs exceed
-GitHub's 60 KB comment limit). On zero visible changes, the publisher deletes
-any stale bot comment.
+GitHub's 60 KB comment limit). When no diagram visibly changes, the
+publisher posts a short comment that says so, or updates its earlier comment.
+If the pull request adds or edits a record in `c4spec/changes/`, that comment
+also shows a current view with the elements in the record's `scope` marked ◆.
+This is context, not a change of the model.
 
 ### Option 1: Reusable GitHub Actions workflow
 
@@ -274,6 +277,8 @@ jobs:
       # project: library
       # Set false on self-hosted runners without Chrome to skip PNG rendering
       render_pngs: true
+      # Set false to post nothing when no diagram changes
+      comment_on_no_changes: true
     permissions:
       contents: read
       pull-requests: write
@@ -303,7 +308,8 @@ c4spec pr-diff --base origin/main --head HEAD --out /tmp/c4spec-pr-diff
 Pass `--model-dirs <dir1> <dir2>` for multiple model directories, `--project <id>`
 for multi-project exports, `--github-repo owner/repo --pr <n> --run-id <id>` for
 GitHub artifact links/metadata, and `--max-bytes <n>` (default `60000`) to test
-comment budgeting. The command writes `comment.md`, `metadata.json`, and (when
+comment budgeting. The command writes `comment.md`, `metadata.json`,
+`context.md` (when only change records place the change in the model), and (when
 changes exist) `diagrams.md`, `diagram-names.txt`, and `diagram-*.mmd` into
 `--out`.
 
