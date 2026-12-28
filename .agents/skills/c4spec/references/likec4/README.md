@@ -1,8 +1,8 @@
 # LikeC4 guidance maintained by C4Spec
 
-**Validated compiler: LikeC4 1.61.1.** Use the project’s explicit compiler pin.
+**Validated compiler: LikeC4 1.62.0.** Use the project’s explicit compiler pin.
 Test other versions before adopting them. The LikeC4 1.60.0 example covers
-direct model edits. Native proposals require 1.61.1.
+direct model edits. Native proposals require 1.62.0.
 
 These references are part of the shared `c4spec` skill. C4Spec owns their
 accuracy and updates; no separate `likec4-dsl` skill or live upstream prompt is
@@ -28,7 +28,7 @@ checks decide whether an example is valid; prose alone is not evidence.
 - View titles are properties inside the body: `view overview { title 'L2 — …' }`.
   Structural scope and C4 level must remain meaningful; dynamic/deployment
   views are selective additions, not replacements for context/container views.
-- Preserve logical identity. In 1.61.1, native `diff` can add/remove elements
+- Preserve logical identity. In 1.62.0, native `diff` can add/remove elements
   and relationships and extend existing tags/links/metadata. Existing element
   title/description/technology and authored views need direct Git edits.
 - Always validate before `diff list`; list can exit zero for invalid syntax.
@@ -47,13 +47,13 @@ tracks current prereleases (`npx --yes @slowickip/c4spec@<version> validate`)—
 never silently change an existing consumer pin:
 
 ```sh
-npx --yes likec4@1.61.1 --version
-npx --yes likec4@1.61.1 validate --json --no-layout architecture
-npx --yes likec4@1.61.1 export json --skip-layout -o /tmp/model.json architecture
-npx --yes likec4@1.61.1 export json --skip-layout --project <project-id> -o /tmp/model.json architecture
-npx --yes likec4@1.61.1 diff list --json architecture
-npx --yes likec4@1.61.1 diff apply CHANGE_NAME --dry-run architecture
-npx --yes likec4@1.61.1 start architecture
+npx --yes likec4@1.62.0 --version
+npx --yes likec4@1.62.0 validate --json --no-layout architecture
+npx --yes likec4@1.62.0 export json --skip-layout -o /tmp/model.json architecture
+npx --yes likec4@1.62.0 export json --skip-layout --project <project-id> -o /tmp/model.json architecture
+npx --yes likec4@1.62.0 diff list --json architecture
+npx --yes likec4@1.62.0 diff apply CHANGE_NAME --dry-run architecture
+npx --yes likec4@1.62.0 start architecture
 ```
 
 When a repository defines a named LikeC4 project (for example `library` inside
