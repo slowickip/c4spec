@@ -126,6 +126,16 @@
       "verificationRefs": [
         "test/pr-diff.test.js"
       ]
+    },
+    {
+      "id": "pr-diff-requires-filtered-tar-extraction",
+      "statement": "scripts/pr_model_diff.py MUST detect whether TarFile.extractall supports the filter keyword, MUST always extract with filter=\"data\", and MUST stop with a clear nonzero error naming Python 3.11.4 or later instead of a traceback when filter is unsupported, never falling back to unfiltered extraction.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "tests/test_pr_model_diff.py"
+      ]
     }
   ]
 }

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "pr-diff-python-311-4-filter",
+  "intent": "Require Python 3.11.4 or later for scripts/pr_model_diff.py because safe git archive extraction uses TarFile.extractall(..., filter=\"data\"), stop with a clear one-line error instead of a traceback on older Python versions, and document the minimum patch version in CONTRIBUTING.md (#55). Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "constraints": [
+    {
+      "id": "pr-diff-requires-filtered-tar-extraction",
+      "statement": "scripts/pr_model_diff.py MUST detect whether TarFile.extractall supports the filter keyword, MUST always extract with filter=\"data\", and MUST stop with a clear nonzero error naming Python 3.11.4 or later instead of a traceback when filter is unsupported, never falling back to unfiltered extraction.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "tests/test_pr_model_diff.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "scripts/pr_model_diff.py",
+      "state": "declared",
+      "note": "Adds require_filtered_extraction() checking TarFile.extractall's signature for filter, raises UnsupportedPythonError naming Python 3.11.4, and catches it in main() to print a one-line stderr message and exit nonzero."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "tests/test_pr_model_diff.py",
+      "state": "declared",
+      "note": "Adds compatibility tests simulating an extractall without the filter parameter for snapshot() and main(), asserting the version message and that unfiltered extraction never runs."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "CONTRIBUTING.md",
+      "state": "declared",
+      "note": "Raises the documented Python requirement from 3.11 to 3.11.4 or later."
+    }
+  ]
+}

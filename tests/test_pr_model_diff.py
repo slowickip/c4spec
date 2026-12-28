@@ -1,16 +1,21 @@
 """Prove PR comment behavior with LikeC4 diagrams from real Git revisions."""
 
+import contextlib
+import io
 import json
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 COMPILER = ROOT / "node_modules/.bin/likec4"
 sys.path.insert(0, str(SCRIPTS))
+import pr_model_diff
 from pr_model_diff import MARKER, MAX_COMMENT_BYTES, mermaid_block, render_comment, write_png_inputs
 
 MODEL = """specification {
@@ -84,6 +89,61 @@ class CommentFormattingTests(unittest.TestCase):
     def render(self, blocks):
         return render_comment(blocks, repo="owner/repo", run_id=100,
                               merge_base="a" * 40, head="b" * 40)
+
+
+class PythonVersionCompatibilityTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.destination = Path(scratch.name)
+        buffer = io.BytesIO()
+        data = MODEL.encode()
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            info = tarfile.TarInfo("architecture/system.c4")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        self.archive = buffer.getvalue()
+        self.unfiltered_calls = []
+
+    def legacy_extractall(self, path, members=None, *, numeric_owner=False):
+        self.unfiltered_calls.append(path)
+
+    def test_snapshot_requires_extractall_filter_support(self):
+        def fake_git(*args):
+            if args[0] == "ls-tree":
+                return b"100644 blob abc\tarchitecture/system.c4\n"
+            return self.archive
+
+        with patch.object(pr_model_diff, "git", side_effect=fake_git), \
+                patch.object(tarfile.TarFile, "extractall", self.legacy_extractall):
+            with self.assertRaises(pr_model_diff.UnsupportedPythonError) as raised:
+                pr_model_diff.snapshot("a" * 40, "architecture", self.destination)
+        self.assertIn("3.11.4", str(raised.exception))
+        self.assertEqual(self.unfiltered_calls, [])
+
+    def test_cli_reports_version_requirement_without_traceback(self):
+        argv = [
+            "pr_model_diff.py",
+            "--base", "a" * 40,
+            "--head", "b" * 40,
+            "--repo", "owner/repo",
+            "--pr", "1",
+            "--run-id", "1",
+            "--compiler", "likec4",
+            "--out", str(self.destination / "out"),
+        ]
+        stderr = io.StringIO()
+        with patch.object(sys, "argv", argv), \
+                patch.object(tarfile.TarFile, "extractall", self.legacy_extractall), \
+                contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                pr_model_diff.main()
+        self.assertNotEqual(raised.exception.code, 0)
+        message = stderr.getvalue()
+        self.assertIn("3.11.4", message)
+        self.assertNotIn("Traceback", message)
+        self.assertNotIn("unexpected keyword argument", message)
+        self.assertEqual(self.unfiltered_calls, [])
 
 
 @unittest.skipUnless(COMPILER.exists(), "Run npm ci to exercise the pinned LikeC4 compiler")
