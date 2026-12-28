@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-alpha.9
+
+### Patch Changes
+
+- [#58](https://github.com/slowickip/c4spec/pull/58) [`ee9efcd`](https://github.com/slowickip/c4spec/commit/ee9efcdc6bde486bfc0101f554e9a5a9985763c8) Thanks [@slowickip](https://github.com/slowickip)! - Upgrade bundled LikeC4 to `1.62.0` and `skills` to `1.12.2`, and require Node.js `22.24.0` or later in the 22.x line, which LikeC4 1.62.0 needs. Update the bundled guidance for LikeC4 1.62.0: what `extend` can set inside and outside a `diff`, view navigation, filtered relationship predicates, and `with` overrides and ranks in deployment views ([#49](https://github.com/slowickip/c4spec/issues/49)). The reusable PR diagram review workflow now installs the `alpha` version by default, because `latest` still points to a release without `pr-diff`.
+
+- [#59](https://github.com/slowickip/c4spec/pull/59) [`fb2feaa`](https://github.com/slowickip/c4spec/commit/fb2feaae9c46ee9d4b1a9e3a8d946399d6664467) Thanks [@slowickip](https://github.com/slowickip)! - Post a short comment when a pull request changes no LikeC4 diagram, so reviewers can tell that the diagram review ran ([#57](https://github.com/slowickip/c4spec/issues/57)). If the pull request adds or edits a record in `c4spec/changes/`, the comment also shows a current view with the elements in its scope marked, and `c4spec pr-diff` writes that view to `context.md`. Set `comment_on_no_changes: false` in the reusable workflow to post nothing instead.
+
+- [#58](https://github.com/slowickip/c4spec/pull/58) [`32ad65c`](https://github.com/slowickip/c4spec/commit/32ad65c8efa3ea9f9772fb2bbba151f274ec081b) Thanks [@slowickip](https://github.com/slowickip)! - Require Python 3.11.4 or later for PR diagram diff archive extraction and report a clear error instead of a traceback on older Python versions.
+
 ## 0.1.0-alpha.8
 
 ### Patch Changes
