@@ -198,17 +198,17 @@ Hide specific views or tags from the landing page:
 { "landingPage": { "exclude": ["internal-debug", "#wip"] } }
 ```
 
-**Card selection vs. display order (LikeC4 1.61.1):**
+**Card selection vs. display order (LikeC4 1.62.0):**
 
 - `landingPage.include` and `landingPage.exclude` **only filter** which cards
   appear—they are **not** a display-order playlist. Matching follows the
   viewer's exact rules: `#tag` matches views carrying that tag; any other string
   matches an exact `view` ID.
-- In LikeC4 `1.61.1`, the single-project landing page (`ProjectIndex`) defaults
+- In LikeC4 `1.62.0`, the single-project landing page (`ProjectIndex`) defaults
   to sorting visible cards alphabetically by **view title (`Name`)**, with
   interactive **Name / Folder / Type** sort buttons in the toolbar. Folder
-  blocks (`views 'Folder' { ... }`) and `order` organize the sidebar tree (and
-  `Folder` sort groups by folder path), rather than making `landingPage.include`
+  blocks (`views 'Folder' { ... }`) and `order` organize the view menu that opens
+  from the view title (and `Folder` sort groups by folder path), rather than making `landingPage.include`
   control card order.
 - Keep curated detail views off `landingPage.include` when they are reached via
   `navigateTo` from an entry view. `c4spec validate` emits a non-fatal

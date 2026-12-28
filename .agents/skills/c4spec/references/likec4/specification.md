@@ -25,6 +25,7 @@ specification {
     technology "default tech for this kind"
     description "default description for this kind"
     notation "legend title for this kind"
+    metadata { tier "gold" } // default metadata; the element's own value wins per key
     style { ... }          // see references/likec4/style-tokens-colors.md
   }
 

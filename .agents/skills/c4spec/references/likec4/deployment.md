@@ -151,7 +151,7 @@ Likewise, `exclude outside` changes nothing if only its child instance
 
 ## Deployment View Navigation
 
-Element `with { navigateTo VIEW_ID }` overrides are supported for deployment nodes and instances:
+Element `with { ... }` overrides are supported for deployment nodes and instances, for example to link a node to another view:
 
 ```likec4
 views {
@@ -167,8 +167,22 @@ views {
 ```
 
 The target must be an existing view. Overrides are view-local, support selectors and `where` filters,
-and the last matching navigation override wins. Other element `with` properties remain unsupported;
-use local `style` rules for deployment-view styling.
+and the last matching navigation override wins. Since LikeC4 1.62.0, other `with` properties such as
+`title` and `color` also apply; earlier versions ignored them, so check existing views after an upgrade.
+
+## Deployment View Ranks
+
+Deployment views support the same `rank` blocks as element views. Use `rank same` to align nodes in
+different zones, such as a database and its replica:
+
+```likec4
+views {
+  deployment view replicas {
+    include *, eu.*, us.*
+    rank same { eu.db, us.dbReplica }
+  }
+}
+```
 
 ## Named vs. Anonymous: When It Matters
 

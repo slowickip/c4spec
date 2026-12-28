@@ -384,6 +384,8 @@ views {
 test('reusable PR diagram review workflow preserves read-only prepare and write-only publish split', () => {
   const workflow = readFileSync(join(repoRoot, '.github', 'workflows', 'pr-diagram-review.yml'), 'utf8');
   assert.match(workflow, /workflow_call:/);
+  // npm `latest` still points to a release without pr-diff.
+  assert.match(workflow, /c4spec_version:[^]*?default: 'alpha'/);
   assert.match(workflow, /persist-credentials:\s*false/);
   assert.match(workflow, /pull-requests:\s*write/);
   // Publish job must not check out PR code and must stay restricted to same-repository PRs.

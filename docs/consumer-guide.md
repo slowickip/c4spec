@@ -1,7 +1,7 @@
 # Using C4Spec in an existing project
 
 Keep the project's existing LikeC4 model, code, tests and directory layout.
-Use a feature branch and pin the compiler. C4Spec uses **1.61.1** for native
+Use a feature branch and pin the compiler. C4Spec uses **1.62.0** for native
 proposals and tests direct model edits on **1.60.0**.
 
 ## Install
@@ -47,7 +47,7 @@ npx --yes @slowickip/c4spec@alpha version
 ```
 
 It compiles with the CLI's bundled LikeC4 compiler, runs C4Spec's advisory
-checks, and requires Node.js `^22.23.3 || ^24.0.0 || ^26.0.0` with no Python
+checks, and requires Node.js `^22.24.0 || ^24.0.0 || ^26.0.0` with no Python
 dependency. Exit codes are `0` (valid; advisories may still be reported as
 warnings), `1` (compiler or record validation failure), and `2` (invalid CLI
 arguments, missing model, or tooling error). Skills-only installs that run
@@ -59,7 +59,7 @@ paths run on stdlib Python without `jsonschema`, while `--change` /
 
 The shared skill bundles C4Spec-maintained DSL/CLI instructions in
 `references/likec4/README.md`; install no separate upstream DSL skill. The
-validated compiler is **exactly 1.61.1**, not an open-ended minimum. Follow the
+validated compiler is **exactly 1.62.0**, not an open-ended minimum. Follow the
 bundled upgrade procedure before declaring another release compatible.
 
 Check the installed files and `skills-lock.json`. With one agent, skills may
@@ -270,7 +270,7 @@ jobs:
   diagrams:
     uses: slowickip/c4spec/.github/workflows/pr-diagram-review.yml@<tag-or-commit-sha>
     with:
-      c4spec_version: 'latest' # pin an exact published version for reproducible CI
+      c4spec_version: 'alpha' # pin an exact published version for reproducible CI
       # Optional: space- or newline-separated model directories (defaults to auto-detection)
       # model_dirs: architecture
       # Optional: LikeC4 project ID for multi-project exports
@@ -325,9 +325,9 @@ when C4Spec owns the model-first design workflow.
 
 | Change | Representation |
 | --- | --- |
-| Add/remove an architectural element or directed relationship | Native named `diff` on 1.61 |
+| Add/remove an architectural element or directed relationship | Native named `diff` on 1.62.0 |
 | Add tags, links or metadata to an existing element | Native extension, validated before listing |
-| Change an existing title, description or technology | Direct source edit on the branch, preserving identity |
+| Change the title, description, summary or technology of an existing element | Direct source edit on the branch, preserving identity |
 | Add/change a view | Direct source edit; review selectors and computed view membership |
 | Behavior/configuration without architecture impact | Existing code/tests/contracts; zero model delta |
 
@@ -350,7 +350,7 @@ The CLI resolves the merge base and records both commit IDs. The output
 directory must be new, with an existing parent outside the repository. The CLI:
 
 1. Verifies that all model sources/config match the committed proposal.
-2. Validates with pinned 1.61.1, lists diffs and checks a nonmutating dry-run.
+2. Validates with pinned 1.62.0, lists diffs and checks a nonmutating dry-run.
 3. Builds the official native viewer and applies only a scratch copy.
 4. Saves the source patch, native impact, advisory semantic delta and expected
    applied source manifest.
@@ -372,8 +372,8 @@ apply. Obtain human authorization before implementing the reviewed change.
 ```bash
 c4spec review --check-proposal /tmp/c4spec-review-unique-name/review.json
 # Implement and test the authorized code/config change as applicable.
-npm exec --yes --package=likec4@1.61.1 -- likec4 diff apply CHANGE_NAME --dry-run architecture
-npm exec --yes --package=likec4@1.61.1 -- likec4 diff apply CHANGE_NAME architecture
+npm exec --yes --package=likec4@1.62.0 -- likec4 diff apply CHANGE_NAME --dry-run architecture
+npm exec --yes --package=likec4@1.62.0 -- likec4 diff apply CHANGE_NAME architecture
 git diff -- architecture
 # Inspect and commit ALL compiler-edited files; apply can use another owning file.
 c4spec review --check-applied /tmp/c4spec-review-unique-name/review.json

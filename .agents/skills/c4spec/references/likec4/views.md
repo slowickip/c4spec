@@ -56,7 +56,7 @@ style ELEMENT_EXPRESSION, ... {
   // Apply style properties to elements matching the expressions
 }
 global style STYLE_GROUP_IDENTIFIER
-autoLayout TopBottom|BottomTop|LeftRight|RightLeft [rankSep] [nodeSep] [spline|ortho]
+autoLayout TopBottom|BottomTop|LeftRight|RightLeft [rankSep] [nodeSep] [compoundSep] [spline|ortho]
 ```
 
 See [Predicates](./predicates.md) for more information on predicates and expressions.
@@ -67,6 +67,9 @@ See [Predicates](./predicates.md) for more information on predicates and express
 - `exclude` only removes elements that were included by previous rules.
 - `style` rules override previously applied styles.
   - Style cascade (each override the previous): Spec defaults → element properties → local styles → view-level styles → customized predicates
+
+`compoundSep` sets the space between top-level compounds: elements or deployment nodes shown with their
+children, and groups. For example, `autoLayout TopBottom 120 110 150`.
 
 ## Edge routing
 

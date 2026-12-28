@@ -5,7 +5,7 @@ example, the compiler version, and what you expected to see.
 
 ## Build and test
 
-Use Git, Python 3.11, and Node.js 22.23.3 or later in the 22.x line, 24.x, or
+Use Git, Python 3.11.4 or later, and Node.js 22.24.0 or later in the 22.x line, 24.x, or
 26.x. From a source checkout, run the CLI and Python checks.
 
 ```bash

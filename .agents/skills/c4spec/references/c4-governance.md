@@ -85,7 +85,7 @@ Set `notation` on every custom `element`, `deploymentNode` and styled
 `relationship` kind (especially dashed/colored arrows) so LikeC4's interactive
 viewer builds a complete legend. Default PNG exports omit the legend unless you
 pass `--notation` (and optionally `--description`, `--notation-position`, and
-`--notation-text` in LikeC4 1.61.1), which renders a visible **Notation** panel
+`--notation-text` in LikeC4 1.62.0), which renders a visible **Notation** panel
 directly inside the standalone PNG. Mermaid exports (and default PNGs exported
 without `--notation`) do **not** include the viewer's legend; when sharing
 those, include a short notation key in the architecture `README` or a dedicated

@@ -24,7 +24,7 @@
     "access": "public"
   },
   "engines": {
-    "node": "^22.23.3 || ^24.0.0 || ^26.0.0"
+    "node": "^22.24.0 || ^24.0.0 || ^26.0.0"
   },
   "bin": {
     "c4spec": "bin/c4spec.js"
@@ -69,13 +69,13 @@
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "commander": "15.1.0",
-    "likec4": "1.61.1",
-    "skills": "1.10.1"
+    "likec4": "1.62.0",
+    "skills": "1.12.2"
   },
   "devDependencies": {
     "@changesets/changelog-github": "2.0.1",
-    "@changesets/cli": "3.1.0",
-    "@types/node": "22.20.7",
-    "typescript": "7.0.2"
+    "@changesets/cli": "3.2.0",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
   }
 }

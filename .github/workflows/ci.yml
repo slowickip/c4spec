@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22.23.3', '24.x', '26.x']
+        node: ['22.24.0', '24.x', '26.x']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +39,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install the packed CLI and validate models
-        if: matrix.node == '22.23.3'
+        if: matrix.node == '22.24.0'
         shell: bash
         run: | # zizmor: ignore[adhoc-packages]
           set -euo pipefail
@@ -74,7 +74,7 @@ jobs:
       - run: npm run check:pack-version
       - run: npm test
       - name: Exercise PR diagram comments with the pinned compiler
-        if: matrix.node == '22.23.3'
+        if: matrix.node == '22.24.0'
         run: python3 -m unittest discover -s tests -p 'test_pr_model_diff.py' -v
   python:
     runs-on: ubuntu-latest
@@ -106,7 +106,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.23.3'
+          node-version: '22.24.0'
       - run: npm ci --prefix examples/mini-project
       - name: Validate example architecture with released LikeC4
         working-directory: examples/mini-project
@@ -233,7 +233,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.23.3'
+          node-version: '22.24.0'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
