@@ -211,6 +211,33 @@ views {
   assert.equal(existsSync(join(outZero, 'diagrams.md')), false);
 });
 
+test('c4spec pr-diff rejects flag values that would hide diagrams or links', t => {
+  const temp = setup(t);
+  for (const [flag, value] of [
+    ['--max-bytes', 'abc'], ['--max-bytes', '0'], ['--max-bytes', '60k'], ['--pr', 'abc'], ['--run-id', '1.5'],
+    ['--github-repo', 'library'],
+  ]) {
+    const out = join(temp, 'rejected');
+    const error = JSON.parse(run(process.execPath, [
+      bin, '--json', 'pr-diff', '--base', 'HEAD', '--out', out, flag, value,
+    ], temp, 2)).error;
+    assert.match(error, new RegExp(flag + ' must be'));
+    assert.equal(existsSync(out), false);
+  }
+
+  const root = join(temp, 'library');
+  mkdirSync(root);
+  run('git', ['init', '-q'], root);
+  run('git', ['config', 'user.email', 'test@example.invalid'], root);
+  run('git', ['config', 'user.name', 'C4Spec test'], root);
+  run(process.execPath, [bin, 'init'], root);
+  run('git', ['add', '.'], root);
+  run('git', ['commit', '-qm', 'Model'], root);
+  const diff = (...dirs) => [bin, '--json', 'pr-diff', '--base', 'HEAD', '--out', join(temp, 'out'), '--model-dirs', ...dirs];
+  assert.match(JSON.parse(run(process.execPath, diff('architectur'), root, 2)).error, /Neither commit.*architectur/);
+  assert.equal(JSON.parse(run(process.execPath, diff('architecture', 'later'), root)).totalViews, 0);
+});
+
 test('c4spec pr-diff shows where a change without diagram changes sits (#57)', t => {
   const temp = setup(t);
   const root = join(temp, 'consumer');

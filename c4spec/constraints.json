@@ -147,6 +147,26 @@
       "verificationRefs": [
         "tests/test_pr_model_diff.py"
       ]
+    },
+    {
+      "id": "skill-update-preserves-local-edits",
+      "statement": "c4spec update MUST check every installed C4Spec skill before it writes, and MUST change nothing when an overwritten or removed file belongs to a skill that is modified or unverified unless --force is given. It MUST refuse blocked skill paths and an invalid skills-lock.json even with --force.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js"
+      ]
+    },
+    {
+      "id": "pr-diff-rejects-invalid-input",
+      "statement": "c4spec pr-diff MUST exit 2 before it writes output when --max-bytes, --pr, --run-id or --github-repo is invalid, or when none of the selected model directories contains a LikeC4 model at the merge base or head.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js"
+      ]
     }
   ]
 }

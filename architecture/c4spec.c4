@@ -24,7 +24,7 @@ model {
 
     cli = container 'C4Spec CLI' {
       technology 'TypeScript on Node.js'
-      description 'Sets up projects with a choice of skill profile, previews skill upgrades, validates models, generates visual PR diagram diffs and builds review evidence from committed architecture.'
+      description 'Sets up projects with a choice of skill profile, previews and applies skill upgrades, validates models, generates visual PR diagram diffs and builds review evidence from committed architecture.'
     }
 
     prReview = container 'Pull request diagram review' {

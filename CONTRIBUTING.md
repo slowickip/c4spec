@@ -72,7 +72,9 @@ prerelease mode ([pre state](.changeset/pre.json)) and
    Publishing and provenance, tags `v<version>`, and reconciles the GitHub
    Release. The workflow attaches a CycloneDX runtime SBOM to the release for
    the exact commit recorded by npm. The manual bootstrap release used
-   `latest`. Subsequent Changesets prereleases use `alpha`.
+   `latest`. Subsequent Changesets prereleases use `alpha` and leave `latest`
+   where it is. To give plain installs a prerelease, sign in to npm as a
+   maintainer and run `npm dist-tag add @slowickip/c4spec@<version> latest`.
 5. Run `npm run changeset -- pre exit` when graduating from alpha prereleases to
    stable releases.
 
