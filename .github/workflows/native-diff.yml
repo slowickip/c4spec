@@ -71,41 +71,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 prototype/native-diff-first/rehearse.py --out "$RUNNER_TEMP/c4spec-native-diff"
-      - name: Export machine-readable As-is and To-be view graphs
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/c4spec-native-diff"
-          work="$RUNNER_TEMP/c4spec-inline"
-          mkdir -p "$work"
-          # Compute-only JSON export of the same two states the native CLI
-          # diffs; this is provider output, not a second architecture model.
-          (cd "$out/proposal" && "$GITHUB_WORKSPACE/node_modules/.bin/likec4" export json --skip-layout -o "$work/asis.json" .)
-          (cd "$out/applied" && "$GITHUB_WORKSPACE/node_modules/.bin/likec4" export json --skip-layout -o "$work/tobe.json" .)
-      - name: Render inline Mermaid overlay for the Actions summary
-        env:
-          REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/c4spec-native-diff"
-          work="$RUNNER_TEMP/c4spec-inline"
-          diff_name="$(jq -r '.diff' "$out/summary.json")"
-          if python3 prototype/native-diff-first/inline_diff.py \
-              --asis-json "$work/asis.json" --tobe-json "$work/tobe.json" \
-              --diff-list "$out/diff-list.json" --diff "$diff_name" \
-              --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
-              --sha "$REVIEW_SHA" > "$work/inline.md" 2> "$work/inline.err"; then
-            exit 0
-          fi
-          # Refusing is the designed outcome for unsupported or non-faithful
-          # cases. Say so in the summary instead of shipping a wrong diagram;
-          # the counts and the interactive artifact remain authoritative.
-          echo "::warning::inline overlay refused for $diff_name"
-          head -5 "$work/inline.err"
-          {
-            printf '%s\n\n' "**Inline red/green Mermaid overlay unavailable for this diff.**"
-            printf '%s\n' "The per-view counts above and the interactive artifact are the"
-            printf '%s\n' "authoritative comparison; no diagram is guessed."
-          } > "$work/inline.md"
       - name: Summarize the worker replacement example
         env:
           REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -115,7 +80,7 @@ jobs:
           python3 prototype/native-diff-first/review_comment.py \
             --diff-list "$out/diff-list.json" --summary "$out/summary.json" \
             --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
-            --sha "$REVIEW_SHA" --inline-section "$RUNNER_TEMP/c4spec-inline/inline.md" \
+            --sha "$REVIEW_SHA" \
             > "$out/review-comment.md"
           cat "$out/review-comment.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish temporary proposal and applied model for human visual review

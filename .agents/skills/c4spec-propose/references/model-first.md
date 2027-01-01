@@ -200,58 +200,6 @@ a signature: `humanApprovalVerified` is always false, approval remains a human
 decision, and coverage stops at the model directory — external imports,
 deployment blocks and unexported view selectors are not bound.
 
-### Offline review packet (optional)
-
-`render_review.py` turns an existing `diff.py` report, an optional `check.py`
-report and native LikeC4 PNGs into a temporary reviewer packet. It re-renders
-nothing: no `.c4` parsing, no graph layout, no second model.
-
-```bash
-likec4 export png --filter recovery-prerequisites --flat -o /tmp/renders
-python3 scripts/render_review.py --diff /tmp/diff.json --check /tmp/check.json \
-  --change architecture/changes/my-change.json \
-  --render recovery-prerequisites=/tmp/renders/recovery-prerequisites.png \
-  --html /tmp/review.html --markdown /tmp/review.md
-```
-
-Pass the same `--change` to `diff.py` as well: only then are the record id
-and SHA-256 part of `reviewFingerprint`. The adapter refuses a record whose
-id or bytes no longer match `reviewBinding.change`, and marks a packet
-unbound (with a warning) when the diff carries no binding.
-
-`--change` adds the proposal record — intent, alternatives with the chosen one
-marked, constraints, declared/planned evidence states and open questions — and
-labels it as author-declared material. Behaviour-only and configuration-only
-changes then read as "No C4 model delta … proposal record" instead of an empty
-packet.
-
-The HTML is self-contained: CSP `default-src 'none'`, no scripts, no remote
-assets, every input string escaped, PNGs embedded as data URIs and horizontally
-scrollable at full resolution. Outputs are scratch artifacts — never commit
-them, never write under `architecture/`. Collisions, input overwrite and
-non-PNG renders are refused.
-
-Images are **caller-supplied**: only the PNG signature is validated, the origin
-is not proven and no image is bound to an export (`renderAssurance.originVerified`
-is always `false`). Treat a render as a reviewer aid, not evidence. Likewise
-`testsExecuted` is a field of the supplied check report — `check.py` never runs
-tests, so a `true` value is flagged as caller-supplied rather than trusted.
-Markdown asset files are planned and validated (architecture guard, symlink,
-input-overwrite, collision) before anything is written. Each artifact is written
-through an exclusive, unpredictable same-directory temporary file and renamed into
-place, so a pre-planted `.name.tmp` symlink is never followed; output or asset paths
-that are themselves symlinks are refused. Atomicity is per file: a multi-file `--force`
-run is not one transaction. A later failure removes artifacts this run created, keeps
-pre-existing ones it already replaced, and reports both sets in a `status: partial`
-error.
-
-It shows the complete delta with before/after values, both fingerprints,
-`reviewStatus`, `reviewAssurance` (including `exportBoundToCompiler:false`) and
-`testsExecuted`. A view-only delta is stated as exactly that, so a newly added
-view is never hidden behind "nothing changed". A changed view without a PNG, and
-a PNG that matches no changed view, are both warned about. Markdown copies the
-PNG beside itself so the summary stays self-consistent in scratch.
-
 `alternatives` stays optional for routine behavior-only changes, but when
 present the change schema requires at least three routes, and `decision` must
 name one of them. Whether a change is consequential enough to need three

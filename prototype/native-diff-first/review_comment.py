@@ -36,8 +36,7 @@ def validate_identity(repo: str, run_id: int, sha: str) -> None:
         raise ValueError("Invalid source commit or run")
 
 
-def render_comment(diffs: object, summary: dict, *, repo: str, run_id: int, sha: str,
-                   inline: str | None = None) -> str:
+def render_comment(diffs: object, summary: dict, *, repo: str, run_id: int, sha: str) -> str:
     validate_identity(repo, run_id, sha)
     if not isinstance(diffs, list) or not isinstance(summary, dict):
         raise ValueError("Invalid native diff evidence")
@@ -105,12 +104,6 @@ def render_comment(diffs: object, summary: dict, *, repo: str, run_id: int, sha:
         "Use the project PR for human design approval. The example artifact expires after 7 days.",
         "",
     ]
-    if inline:
-        # Generated Mermaid overlay, inserted where the reviewer starts looking.
-        anchor = next((i for i, line in enumerate(body) if line.startswith("**Review:**")), None)
-        if anchor is None:
-            raise ValueError("Missing review-section anchor for the inline overlay")
-        body[anchor:anchor] = [inline.strip(), ""]
     return "\n".join(body).replace("__TICK__", chr(96))
 
 
@@ -121,13 +114,10 @@ def main() -> int:
     p.add_argument("--repo", required=True)
     p.add_argument("--run-id", type=int, required=True)
     p.add_argument("--sha", required=True)
-    p.add_argument("--inline-section", type=Path,
-                   help="generated Mermaid overlay spliced into the note")
     a = p.parse_args()
     diffs = json.loads(a.diff_list.read_text(encoding="utf-8"))
     summary = json.loads(a.summary.read_text(encoding="utf-8"))
-    inline = a.inline_section.read_text(encoding="utf-8") if a.inline_section else None
-    note = render_comment(diffs, summary, repo=a.repo, run_id=a.run_id, sha=a.sha, inline=inline)
+    note = render_comment(diffs, summary, repo=a.repo, run_id=a.run_id, sha=a.sha)
     print(note)
     return 0
 

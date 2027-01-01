@@ -32,7 +32,6 @@
     "proposalWarningCodes": [],
     "completionExit": 0,
     "completionErrorCodes": [],
-    "renderExit": 0,
     "testsExit": 0,
     "testsRan": 22
   }

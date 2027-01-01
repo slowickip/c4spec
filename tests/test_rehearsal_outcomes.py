@@ -23,8 +23,7 @@ def row(**overrides):
                    "views": {"added": 1, "removed": 0, "modified": 0}},
         "proposalExit": 0, "proposalErrorCodes": [], "proposalWarningCodes": [],
         "completionExit": 0, "completionErrorCodes": [],
-        "renderExit": 0, "testsExit": 0, "testsRan": 4,
-        "htmlBytes": 1000, "markdownBytes": 500,
+        "testsExit": 0, "testsRan": 4,
     }
     base.update(overrides)
     return base
@@ -35,7 +34,7 @@ class OutcomeTests(unittest.TestCase):
         return {"delta": {"elements": 1, "relationships": 1, "views": 1},
                 "proposalExit": 0, "proposalErrorCodes": [], "proposalWarningCodes": [],
                 "completionExit": 0, "completionErrorCodes": [],
-                "renderExit": 0, "testsExit": 0, "testsRan": 4}
+                "testsExit": 0, "testsRan": 4}
 
     def test_clean_row_passes(self):
         self.assertEqual(rehearse.outcome_violations(row(), self.expect()), [])
@@ -44,7 +43,7 @@ class OutcomeTests(unittest.TestCase):
         expect = {"delta": {"elements": 0, "relationships": 0, "views": 0},
                   "proposalExit": 0, "proposalErrorCodes": [], "proposalWarningCodes": ["planned_path"],
                   "completionExit": 1, "completionErrorCodes": ["missing_path", "still_planned"],
-                  "renderExit": 0, "testsExit": 0, "testsRan": 4}
+                  "testsExit": 0, "testsRan": 4}
         negative = row(counts={"elements": {"added": 0, "removed": 0, "modified": 0},
                               "relationships": {"added": 0, "removed": 0, "modified": 0},
                               "views": {"added": 0, "removed": 0, "modified": 0}},
@@ -64,19 +63,15 @@ class OutcomeTests(unittest.TestCase):
                              "views": {"added": 1, "removed": 0, "modified": 0}})
         self.assertIn("delta elements=0 expected 1", rehearse.outcome_violations(broken, self.expect()))
 
-    def test_render_and_test_failures_are_failures(self):
-        self.assertTrue(any("render exit 1" in item
-                            for item in rehearse.outcome_violations(row(renderExit=1), self.expect())))
+    def test_scenario_test_failures_are_failures(self):
         self.assertTrue(any("scenario tests exit 1" in item
                             for item in rehearse.outcome_violations(row(testsExit=1), self.expect())))
         self.assertTrue(any("ran 0" in item
                             for item in rehearse.outcome_violations(row(testsRan=0), self.expect())))
 
-    def test_assurance_and_artifacts_are_checked(self):
+    def test_assurance_is_checked(self):
         self.assertTrue(any("reviewStatus" in item
                             for item in rehearse.outcome_violations(row(reviewStatus="exploratory"), self.expect())))
-        self.assertTrue(any("packet" in item
-                            for item in rehearse.outcome_violations(row(htmlBytes=0), self.expect())))
         self.assertTrue(any("compiler" in item
                             for item in rehearse.outcome_violations(row(compiler="1.59.4"), self.expect())))
 
@@ -100,7 +95,7 @@ class ContractTests(unittest.TestCase):
         return {"delta": {"elements": 0, "relationships": 0, "views": 0},
                 "proposalExit": 0, "proposalErrorCodes": [], "proposalWarningCodes": [],
                 "completionExit": 0, "completionErrorCodes": [],
-                "renderExit": 0, "testsExit": 0, "testsRan": 1}
+                "testsExit": 0, "testsRan": 1}
 
     def test_missing_expect_is_refused(self):
         with self.assertRaises(rehearse.RehearsalError):
@@ -112,13 +107,13 @@ class ContractTests(unittest.TestCase):
 
     def test_partial_expect_is_refused(self):
         partial = self.full_expect()
-        partial.pop("renderExit")
+        partial.pop("testsExit")
         with self.assertRaises(rehearse.RehearsalError):
             rehearse.check_contract(self.case(partial))
 
     def test_unknown_expect_key_is_refused(self):
         with_extra = self.full_expect()
-        with_extra["renderExitCode"] = 0
+        with_extra["testsExitCode"] = 0
         with self.assertRaises(rehearse.RehearsalError):
             rehearse.check_contract(self.case(with_extra))
 
@@ -164,7 +159,7 @@ class CompilerObservationTests(unittest.TestCase):
             "delta": {"elements": 1, "relationships": 1, "views": 1},
             "proposalExit": 0, "proposalErrorCodes": [], "proposalWarningCodes": [],
             "completionExit": 0, "completionErrorCodes": [],
-            "renderExit": 0, "testsExit": 0, "testsRan": 4})
+            "testsExit": 0, "testsRan": 4})
         self.assertTrue(any("compiler reported '1.59.4'" in item for item in violations))
 
 
@@ -173,7 +168,7 @@ class MainFailClosedTests(unittest.TestCase):
 
     def test_unexpected_outcome_fails_the_run(self):
         def fake_case(case, work, keep):
-            broken = row(case="A", renderExit=1, title="fake case", views=[])
+            broken = row(case="A", testsExit=1, title="fake case", views=[])
             broken["violations"] = rehearse.outcome_violations(broken, case["expect"])
             return broken
 

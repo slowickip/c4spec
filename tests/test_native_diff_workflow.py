@@ -53,7 +53,6 @@ class NativeDiffWorkflowCustodyTests(unittest.TestCase):
         self.assertNotIn("GH_TOKEN", self.rehearsal)
         self.assertIn("persist-credentials: false", self.rehearsal)
         self.assertIn('>> "$GITHUB_STEP_SUMMARY"', self.rehearsal)
-        self.assertIn("inline_diff.py", self.rehearsal)
         self.assertIn("name: native-diff-as-is-changes-to-be", self.rehearsal)
         self.assertIn("retention-days: 7", self.rehearsal)
         self.assertNotIn("add likec4/likec4", self.rehearsal)
@@ -79,7 +78,8 @@ class NativeDiffWorkflowCustodyTests(unittest.TestCase):
         self.assertIn("fetch-depth: 0", self.prepare)
         self.assertIn("persist-credentials: false", self.prepare)
         self.assertNotIn("github.token", self.prepare)
-        self.assertIn("scripts/pr_model_diff.py", self.prepare)
+        self.assertEqual(self.prepare.count("node bin/c4spec.js pr-diff"), 1)
+        self.assertNotIn("python", self.prepare)
 
     def test_publisher_handles_only_data_for_a_same_repository_event(self):
         self.assertIn(SAME_REPO, self.publish)

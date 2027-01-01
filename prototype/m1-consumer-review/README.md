@@ -2,8 +2,8 @@
 
 The runner creates a temporary Git repository from the [online shop example](../../examples/mini-project/README.md)
 for each [case](cases/). It commits the base and proposed revisions, compiles
-both with LikeC4 1.60.0, compares the exports, checks the change record, builds
-the HTML and Markdown review packets, and runs the case’s Python tests.
+both with LikeC4 1.60.0, compares the exports, checks the change record and runs
+the case’s Python tests.
 
 | Case | Expected review result |
 | --- | --- |
@@ -24,8 +24,8 @@ python3 prototype/m1-consumer-review/rehearse.py --out "$review_output/cases"
 python3 prototype/m1-consumer-review/probes/adversarial.py "$review_output/probes"
 ```
 
-Read `matrix.md` for the results and open a case’s `review.html` to inspect its
-proposal, evidence and diagrams. Use `--keep-repos` with `rehearse.py` to
+Read `matrix.md` for the results and a case’s `artifacts/` for the exports,
+diff and check reports. Use `--keep-repos` with `rehearse.py` to
 inspect the generated Git revisions. The probes exercise source-only changes,
 relationship direction, parallel relationships and missing evidence.
 
@@ -37,6 +37,5 @@ element, relationship and view counts, finding codes, command exit statuses
 and test counts against the manifest’s `expect` block. An unexpected pass in
 a negative case fails the run.
 
-The packet binds the change record and Git sources to their digests. Test
-execution is reported separately from structural checks. Attached PNGs serve
-as review aids. The packet does not authenticate their origin or the reviewer.
+The diff report binds the change record and Git sources to their digests. Test
+execution is reported separately from structural checks.

@@ -89,13 +89,5 @@ class ReviewCommentTests(unittest.TestCase):
             self.render(diffs=[{**COUNTS, "views": [invalid_view]}])
 
 
-    def test_inline_overlay_is_spliced_before_the_review_instructions(self):
-        block = "**Inline native diff**\n\n```mermaid\nflowchart TB\n  a[\"A\"]\n```"
-        rendered = review.render_comment([COUNTS], SUMMARY, repo="example-owner/c4spec",
-                                         run_id=42, sha=SHA, inline=block)
-        self.assertLess(rendered.index("```mermaid"), rendered.index("**Review:**"))
-        self.assertIn('a["A"]', rendered)
-
-
 if __name__ == "__main__":
     unittest.main()

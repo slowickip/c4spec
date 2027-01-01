@@ -139,16 +139,6 @@
       ]
     },
     {
-      "id": "pr-diff-requires-filtered-tar-extraction",
-      "statement": "scripts/pr_model_diff.py MUST detect whether TarFile.extractall supports the filter keyword, MUST always extract with filter=\"data\", and MUST stop with a clear nonzero error naming Python 3.11.4 or later instead of a traceback when filter is unsupported, never falling back to unfiltered extraction.",
-      "appliesTo": [
-        "c4spec.cli"
-      ],
-      "verificationRefs": [
-        "tests/test_pr_model_diff.py"
-      ]
-    },
-    {
       "id": "skill-update-preserves-local-edits",
       "statement": "c4spec update MUST check every installed C4Spec skill before it writes, and MUST change nothing when an overwritten or removed file belongs to a skill that is modified or unverified unless --force is given. It MUST refuse blocked skill paths and an invalid skills-lock.json even with --force.",
       "appliesTo": [
@@ -166,6 +156,18 @@
       ],
       "verificationRefs": [
         "test/pr-diff.test.js"
+      ]
+    },
+    {
+      "id": "single-diff-renderer",
+      "statement": "Pull request diagram comments MUST be rendered by c4spec pr-diff, in C4Spec's own workflow as well as in the reusable one. The repository MUST NOT carry a second implementation of the comment renderer.",
+      "appliesTo": [
+        "c4spec.cli",
+        "c4spec.prReview"
+      ],
+      "verificationRefs": [
+        "tests/test_native_diff_workflow.py",
+        "test/pr-diff-render.test.js"
       ]
     }
   ]

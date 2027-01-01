@@ -4,7 +4,7 @@
 Each case builds a disposable Git repository from ``examples/mini-project``,
 applies a small declarative edit set, commits a base and a head revision, and
 then runs the real chain: LikeC4 validate/export (pinned 1.60.0), provenance,
-source-bound diff, proposal/completion check, and the offline review packet.
+source-bound diff, and the proposal/completion check.
 
 Nothing here is committed: every artifact lands under ``--out`` (scratch).
 The case manifests are data, not a second model: an edit must match the base
@@ -31,7 +31,7 @@ COMPILER_VERSION = os.environ.get("LIKEC4_VERSION", "1.60.0")
 DEFAULT_CONFIG = {"name": "mini-shop"}
 SUPPORTED_CONTRACT = {"changeRevision": "head", "checkModel": "head"}
 EXPECT_KEYS = frozenset({"delta", "proposalExit", "proposalErrorCodes", "proposalWarningCodes",
-                         "completionExit", "completionErrorCodes", "renderExit", "testsExit", "testsRan"})
+                         "completionExit", "completionErrorCodes", "testsExit", "testsRan"})
 DELTA_KEYS = frozenset({"elements", "relationships", "views"})
 
 
@@ -129,16 +129,12 @@ def outcome_violations(row, expect):
         problems.append(f"completion exit {row['completionExit']} expected {expect['completionExit']}")
     if sorted(row["completionErrorCodes"]) != sorted(expect["completionErrorCodes"]):
         problems.append(f"completion error codes {row['completionErrorCodes']} expected {expect['completionErrorCodes']}")
-    if row["renderExit"] != expect["renderExit"]:
-        problems.append(f"render exit {row['renderExit']} expected {expect['renderExit']}")
     if row["testsExit"] != expect["testsExit"]:
         problems.append(f"scenario tests exit {row['testsExit']} expected {expect['testsExit']}")
     if row["testsRan"] != expect["testsRan"]:
         problems.append(f"scenario tests ran {row['testsRan']} expected {expect['testsRan']}")
     if row["reviewStatus"] != "source-bound-reverified":
         problems.append(f"reviewStatus {row['reviewStatus']!r} expected 'source-bound-reverified'")
-    if not row["htmlBytes"] or not row["markdownBytes"]:
-        problems.append("review packet HTML/Markdown missing or empty")
     if row.get("compilerExit") != 0:
         problems.append(f"compiler --version exit {row.get('compilerExit')} expected 0")
     if row["compiler"] != COMPILER_VERSION:
@@ -223,20 +219,6 @@ def rehearsal_case(case, work, keep):
     (artifacts / "check-proposal.json").write_text(proposal.stdout, encoding="utf-8")
     (artifacts / "check-completion.json").write_text(completion.stdout, encoding="utf-8")
 
-    png_dir = artifacts / "png"
-    png_dir.mkdir(exist_ok=True)
-    for view in case.get("views", []):
-        likec4("export", "png", "--filter", view, "--flat", "-o", str(png_dir), "architecture", cwd=repo)
-
-    render_args = [sys.executable, str(SKILL / "render_review.py"), "--diff", str(diff_path),
-                   "--check", str(artifacts / "check-proposal.json"),
-                   "--html", str(root / "review.html"), "--markdown", str(root / "review.md")]
-    if change_path is not None:
-        render_args += ["--change", str(change_path)]
-    for view in case.get("views", []):
-        render_args += ["--render", f"{view}={png_dir / (view + '.png')}"]
-    render = run(render_args, check=False)
-
     tests = run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=repo, check=False)
     test_match = re.search(r"Ran (\d+) tests?", tests.stderr + tests.stdout)
     tests_ran = int(test_match.group(1)) if test_match else 0
@@ -246,7 +228,6 @@ def rehearsal_case(case, work, keep):
               for section in ("elements", "relationships", "views")}
     proposal_doc = json.loads(proposal.stdout) if proposal.stdout.strip() else {}
     completion_doc = json.loads(completion.stdout) if completion.stdout.strip() else {}
-    render_doc = json.loads(render.stdout) if render.stdout.strip() else {}
     row = {
         "case": case["id"], "slug": slug, "title": case["title"],
         "compiler": observed_version, "compilerExit": version_exit,
@@ -263,19 +244,11 @@ def rehearsal_case(case, work, keep):
         "completionExit": completion.returncode, "completionErrors": completion_doc.get("errors"),
         "completionErrorCodes": sorted({f["code"] for f in completion_doc.get("findings", []) if f["severity"] == "error"}),
         "testsExit": tests.returncode, "testsRan": tests_ran,
-        "renderExit": render.returncode,
-        "renderWarnings": render_doc.get("warnings"),
-        "htmlBytes": (root / "review.html").stat().st_size if (root / "review.html").exists() else 0,
-        "markdownBytes": (root / "review.md").stat().st_size if (root / "review.md").exists() else 0,
         "views": case.get("views", []),
-        "packet": str(root / "review.html"),
-        "markdown": str(root / "review.md"),
     }
     row["violations"] = outcome_violations(row, case["expect"])
     if proposal.returncode not in (0, 1):
         row["proposalStderr"] = proposal.stderr.strip()[:300]
-    if render.returncode != 0:
-        row["renderStderr"] = render.stderr.strip()[:300]
     if not keep:
         shutil.rmtree(repo, ignore_errors=True)
     return row
@@ -310,17 +283,16 @@ def main(argv=None):
     matrix = {"out": str(out), "compiler": COMPILER_VERSION, "cases": rows, "failures": failures,
               "generated": "scratch only; nothing here is committed"}
     write_json(out / "matrix.json", matrix)
-    lines = ["| Case | Delta (E/R/V) | Views added | model-only | review | proposal | completion | packet |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines = ["| Case | Delta (E/R/V) | Views added | model-only | review | proposal | completion |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
     for row in rows:
         delta = "/".join(str(sum(row["counts"][section].values())) for section in ("elements", "relationships", "views"))
         lines.append(f"| {row['case']} {row['title']} | {delta} | {', '.join(row['views']) or '—'} | "
                      f"`{str(row['fingerprint'])[:19]}…` | `{str(row['reviewFingerprint'])[:19]}…` | "
                      f"exit {row['proposalExit']} ({row['proposalErrors']}e/{row['proposalWarnings']}w) | "
-                     f"exit {row['completionExit']} ({row['completionErrors']}e) | "
-                     f"{row['htmlBytes']} B |")
+                     f"exit {row['completionExit']} ({row['completionErrors']}e) |")
     for failure in failures:
-        lines.append(f"| {failure['case']} | FAILED | — | — | — | — | — | `{failure['error'][:120]}` |")
+        lines.append(f"| {failure['case']} | FAILED | — | — | — | — | `{failure['error'][:120]}` |")
     (out / "matrix.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({"out": str(out), "cases": [r["case"] for r in rows], "failures": failures}, indent=2))
     return 1 if failures else 0
