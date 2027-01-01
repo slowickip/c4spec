@@ -414,6 +414,16 @@ views {
   assert.equal(mixedDiff.semantic.deploymentRelationships.modified.length, 1);
   assert.ok(mixedDiff.semantic.views.modified.includes('runtime'));
 
+  // A deployment node changes without any other difference in the model.
+  const beforeNode = git(root, 'rev-parse', 'HEAD');
+  writeFileSync(model, deploymentModel('Calls over mTLS', true).replace("host 'Left' {", "host 'Left' { technology 'ECS'"));
+  git(root, 'commit', '-qam', 'Change deployment node');
+  const nodeDiff = cli(root, ['diff', '--base', beforeNode]);
+  assert.equal(nodeDiff.semantic.changed, true);
+  assert.deepEqual(nodeDiff.semantic.deploymentElements.modified, ['left']);
+  assert.equal(nodeDiff.semantic.deploymentElements.fieldChanges.left.technology.after, 'ECS');
+  assert.deepEqual(nodeDiff.semantic.elements.modified, []);
+
   const mixedCommit = git(root, 'rev-parse', 'HEAD');
   writeFileSync(model, deploymentModel('', true));
   git(root, 'add', '.');

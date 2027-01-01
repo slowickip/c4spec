@@ -262,6 +262,21 @@ class DiffTests(unittest.TestCase):
         self.assertEqual(compare(self.base, deepcopy(self.base))["fingerprint"],
                          compare(self.base, deepcopy(self.base))["fingerprint"])
 
+    def test_deployment_elements_are_compared(self):
+        def make(technology, **extra):
+            return {**deepcopy(self.base), "deployments": {"relations": {}, "elements": {
+                "prod": {"id": "prod", "kind": "env", "title": "Production", "technology": technology}, **extra}}}
+
+        before = make("EKS")
+        after = make("ECS", **{"prod.app": {"id": "prod.app", "element": "app", "style": {}}})
+        result = compare(before, after)
+        self.assertEqual(result["deploymentElements"]["added"], ["prod.app"])
+        self.assertEqual(result["deploymentElements"]["addedDetails"]["prod.app"]["element"], "app")
+        self.assertEqual(result["deploymentElements"]["fieldChanges"]["prod"]["technology"]["after"], "ECS")
+        self.assertEqual(result["elements"]["modified"], [])
+        self.assertNotEqual(result["fingerprint"], compare(before, before)["fingerprint"])
+        self.assertEqual(compare(after, before)["deploymentElements"]["removed"], ["prod.app"])
+
     def test_deployment_only_and_mixed_view_edges(self):
         logical = {"source": {"model": "client"}, "target": {"model": "server"}, "title": "Logical call"}
         dep = {"source": {"deployment": "left.a"}, "target": {"deployment": "right.b"}, "title": "Calls here"}
