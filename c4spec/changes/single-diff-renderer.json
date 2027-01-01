@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "single-diff-renderer",
+  "intent": "Render every diagram diff with the TypeScript c4spec pr-diff command. C4Spec's own pull requests now run the command that users get, and the Python comment renderer, its inline overlay and the offline review page are removed. Zero C4 delta: architecture/c4spec.c4 already says that the pull request review invokes the CLI.",
+  "scope": [
+    "c4spec.cli",
+    "c4spec.prReview"
+  ],
+  "constraints": [
+    {
+      "id": "single-diff-renderer",
+      "statement": "Pull request diagram comments MUST be rendered by c4spec pr-diff, in C4Spec's own workflow as well as in the reusable one. The repository MUST NOT carry a second implementation of the comment renderer.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli",
+        "c4spec.prReview"
+      ],
+      "verificationRefs": [
+        "tests/test_native_diff_workflow.py",
+        "test/pr-diff-render.test.js"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.prReview",
+      "path": ".github/workflows/pr-model-diff.yml",
+      "state": "declared",
+      "note": "Builds the checked-out CLI and runs pr-diff once for the comment, the PNG sources and the change context."
+    },
+    {
+      "element": "c4spec.prReview",
+      "path": "tests/test_native_diff_workflow.py",
+      "state": "declared",
+      "note": "Checks that the prepare job runs pr-diff once and no Python."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "src/pr-diff.ts",
+      "state": "declared",
+      "note": "The remaining renderer. Unchanged by this record."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/pr-diff-render.test.js",
+      "state": "declared",
+      "note": "Carries over the cases that only the removed Python suites covered."
+    }
+  ]
+}

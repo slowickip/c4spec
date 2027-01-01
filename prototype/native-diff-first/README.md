@@ -31,11 +31,7 @@ The [GitHub Actions workflow](../../.github/workflows/native-diff.yml) publishes
 the interactive viewer and source files in the `native-diff-as-is-changes-to-be`
 artifact for seven days. Open `review-site/index.html` in the extracted artifact.
 
-The Actions summary includes a Mermaid diagram when its per-view counts
-match LikeC4’s. It supports up to two views, with at most 40 nodes and 80
-edges per view. Ambiguous parallel relationships, conflicting containment or
-unsupported views can prevent an inline diagram. The native viewer includes
-the full layout and styling.
+The Actions summary lists LikeC4’s added, removed and modified counts per view.
 
 For a proposal in your own project, follow the
 [consumer guide](../../docs/consumer-guide.md#native-proposal-and-review).

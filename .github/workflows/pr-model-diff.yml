@@ -30,27 +30,14 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          python3 scripts/pr_model_diff.py --base "$PR_BASE" --head "$PR_HEAD" \
-            --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --run-id "$GITHUB_RUN_ID" \
-            --compiler "$GITHUB_WORKSPACE/node_modules/.bin/likec4" \
-            --model-dir architecture --model-dir examples/mini-project/architecture \
-            --model-dir .agents/skills/c4spec/references/likec4/example \
+          npm run build
+          node bin/c4spec.js pr-diff --base "$PR_BASE" --head "$PR_HEAD" \
+            --github-repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --run-id "$GITHUB_RUN_ID" \
+            --model-dirs architecture examples/mini-project/architecture \
+              .agents/skills/c4spec/references/likec4/example \
             --out "$RUNNER_TEMP/c4spec-pr-model-diff"
           if test -f "$RUNNER_TEMP/c4spec-pr-model-diff/diagrams.md"; then
             echo 'has_diagrams=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Show where a change without diagram changes sits
-        if: steps.compare.outputs.has_diagrams != 'true'
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          npm run build
-          node bin/c4spec.js pr-diff --base "$PR_BASE" --head "$PR_HEAD" \
-            --model-dirs architecture examples/mini-project/architecture \
-            --out "$RUNNER_TEMP/c4spec-context"
-          if test -f "$RUNNER_TEMP/c4spec-context/context.md"; then
-            cp "$RUNNER_TEMP/c4spec-context/context.md" "$RUNNER_TEMP/c4spec-pr-model-diff/"
           fi
       - name: Render downloadable PNG diagrams
         if: steps.compare.outputs.has_diagrams == 'true'

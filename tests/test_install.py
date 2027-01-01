@@ -137,7 +137,7 @@ class SkillLinkTests(unittest.TestCase):
         self.assertTrue((installed / "scripts" / "check.py").is_file(), "validator missing")
         self.assertTrue((installed / "scripts" / "diff.py").is_file())
         self.assertTrue((installed / "scripts" / "provenance.py").is_file())
-        self.assertTrue((installed / "scripts" / "render_review.py").is_file())
+        self.assertTrue((installed / "scripts" / "native_review.py").is_file())
         self.assertTrue((installed / "schemas" / "change.schema.json").is_file())
         self.assertTrue((installed / "references" / "c4-governance.md").is_file())
         self.assertTrue((installed / "requirements.txt").is_file())

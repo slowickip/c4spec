@@ -48,12 +48,9 @@ jobs:
           npm install --omit=dev --prefix "$temp/installed" "$temp"/*.tgz
           package="$temp/installed/node_modules/@slowickip/c4spec"
           for file in README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs/consumer-guide.md \
-            .github/workflows/pr-model-diff.yml .github/workflows/pr-diagram-review.yml \
-            scripts/pr_model_diff.py prototype/native-diff-first/inline_diff.py \
-            scripts/diagram-tools/package.json scripts/diagram-tools/package-lock.json; do
+            .github/workflows/pr-diagram-review.yml; do
             test -s "$package/$file"
           done
-          python3 "$package/scripts/pr_model_diff.py" --help
           cli="$temp/installed/node_modules/.bin/c4spec"
           "$cli" init "$temp/consumer" --agent codex
           test -f "$temp/consumer/.agents/skills/c4spec-maintain/SKILL.md"
@@ -73,9 +70,6 @@ jobs:
           "$cli" --repo "$GITHUB_WORKSPACE" --model-dir architecture validate
       - run: npm run check:pack-version
       - run: npm test
-      - name: Exercise PR diagram comments with the pinned compiler
-        if: matrix.node == '22.24.0'
-        run: python3 -m unittest discover -s tests -p 'test_pr_model_diff.py' -v
   python:
     runs-on: ubuntu-latest
     steps:
