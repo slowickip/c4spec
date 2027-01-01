@@ -87,7 +87,7 @@
     },
     {
       "id": "pr-review-read-write-job-isolation",
-      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and on zero visible changes replaces the bot comment with a short no-changes note, or clears it when comment_on_no_changes is false.",
+      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and, when no diagram changes, replaces the bot comment with a note that says whether the model changed. When comment_on_no_changes is false it MUST clear the comment instead, unless the model changed.",
       "appliesTo": [
         "c4spec.prReview"
       ],
@@ -168,6 +168,16 @@
       "verificationRefs": [
         "tests/test_native_diff_workflow.py",
         "test/pr-diff-render.test.js"
+      ]
+    },
+    {
+      "id": "pr-diff-lists-hidden-model-changes",
+      "statement": "c4spec pr-diff MUST list every added, removed or modified element, deployment node and relationship whose change no rendered diagram shows, MUST list a change when it cannot tell whether a diagram shows it, MUST put the list in comment.md above the diagrams, or in context.md when no diagram changes, MUST write the complete list to model-changes.md, and MUST keep the comment within its byte limit.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/hidden-changes.test.js"
       ]
     }
   ]

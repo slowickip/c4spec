@@ -15,6 +15,9 @@ const views = [
   'metadata', 'links', 'rules', 'notation',
 ];
 const edges = ['source', 'target', 'title', 'description', 'technology', 'kind', 'direction'];
+const deploymentElements = [
+  'id', 'kind', 'element', 'title', 'summary', 'description', 'technology', 'tags', 'metadata', 'links',
+];
 type ModelRecords = Record<string, JsonObject>;
 
 export interface ComputedDeployments {
@@ -224,6 +227,27 @@ function relationshipChanges(before: ModelRecords, after: ModelRecords) {
     }
   }
   return { added, removed, modified };
+}
+
+export const relationKey = (rel: JsonObject) => canonical(pick(rel, relations));
+export const relationIdentity = (rel: JsonObject) => canonical(pick(rel, identity));
+
+/** Compare logical and deployment elements and relationships, without views. */
+export function modelChanges(base: ComputedModel, head: ComputedModel) {
+  const select = (items: ModelRecords | undefined, keys: string[]): ModelRecords =>
+    Object.fromEntries(Object.entries(items ?? {}).map(([id, item]) => [id, pick(item, keys)]));
+  return {
+    elements: namedChanges(select(base.elements, elements), select(head.elements, elements)),
+    relationships: relationshipChanges(base.relations, head.relations),
+    deploymentElements: namedChanges(
+      select(base.deployments?.elements, deploymentElements),
+      select(head.deployments?.elements, deploymentElements),
+    ),
+    deploymentRelationships: relationshipChanges(
+      base.deployments?.relations ?? {},
+      head.deployments?.relations ?? {},
+    ),
+  };
 }
 
 function snapshot(model: ComputedModel) {

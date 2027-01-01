@@ -224,7 +224,7 @@ export async function runCli(argv: string[] = process.argv) {
     .description('Generate visual Mermaid PR diagram diffs, summary comment, and PNG render inputs')
     .requiredOption('--base <ref>', 'Git base ref or commit SHA')
     .option('--head <ref>', 'Git head ref or commit SHA', 'HEAD')
-    .requiredOption('--out <dir>', 'output directory for comment.md, context.md, metadata.json, and diagram inputs')
+    .requiredOption('--out <dir>', 'output directory for comment.md, context.md, model-changes.md, metadata.json, and diagram inputs')
     .option('--model-dirs <paths...>', 'one or more repository-relative model directories')
     .option('--github-repo <owner/repo>', 'GitHub repository slug for artifact links and metadata', parseGitHubRepo)
     .option('--pr <number>', 'pull request number for publish metadata', parsePositiveInt('--pr'))
@@ -238,12 +238,15 @@ export async function runCli(argv: string[] = process.argv) {
       output(prDiffCommand({ ...raw, modelDir: dirs }), json, result => {
         if (!result.totalViews) {
           console.log('No visible LikeC4 diagram changes.');
-          if (result.hasContext) console.log('context.md shows where the change sits in the current architecture.');
+          if (result.hasContext && !result.modelChanges) console.log('context.md shows where the change sits in the current architecture.');
         } else {
           console.log(
             `Changed views: +${result.counts.added} ~${result.counts.modified} −${result.counts.removed} ` +
             `(${result.inlineViews}/${result.totalViews} inline, ${result.commentBytes} bytes)`,
           );
+        }
+        if (result.modelChanges) {
+          console.log(`Model changes that no diagram shows: ${result.modelChanges} (see model-changes.md)`);
         }
         console.log('Output: ' + result.outDir);
       });
