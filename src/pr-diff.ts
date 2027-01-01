@@ -1,6 +1,9 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { assertCompiler, exportModel, likec4, listDiffs, validModel } from './likec4.js';
+import { COLLAPSED_LABEL, endpointRef, escapeHeading, hiddenChanges, renderHiddenChanges } from './hidden-changes.js';
+import type { HiddenChanges } from './hidden-changes.js';
+import { emptyModel } from './model.js';
 import type { ComputedModel } from './model.js';
 import { InputError, errorMessage, isObject } from './process.js';
 import {
@@ -37,6 +40,11 @@ interface DiagramSnapshot {
   view: ViewRecord;
   relations?: Record<string, Record<string, unknown>>;
   elements?: Record<string, Record<string, unknown>>;
+}
+
+interface ModelState {
+  model: ComputedModel;
+  diagrams: Map<string, DiagramSnapshot>;
 }
 
 interface UnderlyingRelation {
@@ -313,15 +321,6 @@ function mermaidLabel(value: unknown): string {
     .slice(0, 120);
 }
 
-export function escapeHeading(value: unknown): string {
-  let text = String(value ?? '').replace(/\s+/g, ' ').trim();
-  text = text.replaceAll('\\', '\\\\');
-  for (const ch of ['`', '*', '_', '~', '|', '[', ']', '<', '>', '#']) {
-    text = text.replaceAll(ch, '\\' + ch);
-  }
-  return text.replaceAll('&', '&amp;').replaceAll('@', '＠').slice(0, 160);
-}
-
 export function mermaidBlock(source: string): string {
   let longest = 0;
   for (const match of source.matchAll(/`+/g)) {
@@ -456,18 +455,6 @@ function visibleGraph(view: ViewRecord): ViewRecord {
   const stripDesc = (item: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(item).filter(([k]) => k !== 'description'));
   return { ...view, nodes: view.nodes.map(stripDesc), edges: view.edges.map(stripDesc) };
-}
-
-const COLLAPSED_LABEL = '[...]';
-
-function endpointRef(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (isObject(value)) {
-    if (typeof value.model === 'string') return value.model;
-    if (typeof value.deployment === 'string') return value.deployment;
-    if (typeof value.id === 'string') return value.id;
-  }
-  return '';
 }
 
 function elementTitle(id: string, elements?: Record<string, Record<string, unknown>>): string {
@@ -1254,7 +1241,7 @@ function renderSingleChange(
   };
 }
 
-function collectDiagramMap(dir: string, output: string, project?: string): Map<string, DiagramSnapshot> {
+function collectDiagramMap(dir: string, output: string, project?: string): ModelState {
   mkdirSync(output, { recursive: true });
   likec4(dir, ['gen', 'mermaid', '-o', output, '.']);
   const computed: ComputedModel = exportModel(dir, join(output, 'computed.json'), project);
@@ -1291,16 +1278,16 @@ function collectDiagramMap(dir: string, output: string, project?: string): Map<s
     }
   };
   walk(output);
-  return result;
+  return { model: computed, diagrams: result };
 }
 
 function collectStates(dir: string, work: string, project?: string) {
   if (!hasModel(dir)) {
-    return { current: new Map<string, DiagramSnapshot>(), proposals: new Map<string, Map<string, DiagramSnapshot>>() };
+    return { current: { model: emptyModel(''), diagrams: new Map() } as ModelState, proposals: new Map<string, ModelState>() };
   }
   validModel(dir);
   const current = collectDiagramMap(dir, join(work, 'current'), project);
-  const proposals = new Map<string, Map<string, DiagramSnapshot>>();
+  const proposals = new Map<string, ModelState>();
   const diffs = listDiffs(dir);
   for (const [index, diff] of diffs.entries()) {
     const name = diff.id;
@@ -1335,6 +1322,19 @@ function diffMaps(
   return blocks;
 }
 
+/** Render the changed diagrams, and list the model changes that they do not show. */
+function compareStates(
+  before: ModelState, after: ModelState, labelPrefix = '', artifactUrl?: string,
+): { blocks: ChangedViewBlock[]; hidden: string[] } {
+  const blocks = diffMaps(before.diagrams, after.diagrams, labelPrefix, artifactUrl);
+  const view = (state: ModelState, id: string) => {
+    const shown = state.diagrams.get(id)?.view;
+    return shown && { ...shown };
+  };
+  const views = blocks.map(({ viewId }) => ({ before: view(before, viewId), after: view(after, viewId) }));
+  return { blocks, hidden: hiddenChanges(before.model, after.model, views) };
+}
+
 export function prioritizeBlocks(blocks: ChangedViewBlock[]): ChangedViewBlock[] {
   const kindRank: Record<ViewChangeKind, number> = { modified: 0, added: 1, removed: 2 };
   return [...blocks].sort((a, b) => {
@@ -1359,6 +1359,8 @@ export function renderPrComment(
     head: string;
     maxBytes?: number;
     collapsible?: boolean;
+    /** Markdown that goes above the diagrams. */
+    modelSection?: string;
   },
 ): RenderedPrComment {
   const counts = {
@@ -1384,6 +1386,7 @@ export function renderPrComment(
     : '';
   const full = headerBase + `Summary: ${summaryParts} (${ordered.length} total)\n\n` + ordered.map(b => b.fullBlock ?? b.block).join('\n');
 
+  const modelSection = opts.modelSection ?? '';
   const buildComment = (included: ChangedViewBlock[], omitted: ChangedViewBlock[]) => {
     const shownLine = omitted.length
       ? `Summary: ${summaryParts} · Showing **${included.length} of ${ordered.length}** diagrams inline (${omitted.length} omitted to stay within GitHub's comment size limit; see artifact for all diagrams).\n\n`
@@ -1397,7 +1400,7 @@ export function renderPrComment(
       const lines = omitted.map(item => `- ${item.kind}: ${item.title}\n`);
       omittedSection = prefix + lines.join('');
     }
-    return headerBase + artifactLine + shownLine + body + omittedSection;
+    return headerBase + artifactLine + shownLine + modelSection + body + omittedSection;
   };
 
   const included: ChangedViewBlock[] = [];
@@ -1418,7 +1421,7 @@ export function renderPrComment(
   if (Buffer.byteLength(comment, 'utf8') > maxBytes) {
     const shownLine = `Summary: ${summaryParts} · Showing **${included.length} of ${ordered.length}** diagrams inline (${omitted.length} omitted; see artifact for all diagrams).\n\n`;
     const body = included.map(item => wrapBlock(item, collapsible)).join('');
-    const base = headerBase + artifactLine + shownLine + body;
+    const base = headerBase + artifactLine + shownLine + modelSection + body;
     const note = `_Omitted ${omitted.length} diagram(s); download the artifact for the full set._\n`;
     comment = Buffer.byteLength(base + note, 'utf8') <= maxBytes ? base + note : base;
   }
@@ -1520,7 +1523,7 @@ function renderChangeContext(
       mkdirSync(work);
       const model = modelSnapshot(root, head, modelDir, join(work, 'model'));
       if (!hasModel(model)) continue;
-      const found = touchedView(collectDiagramMap(model, join(work, 'views'), project), touched);
+      const found = touchedView(collectDiagramMap(model, join(work, 'views'), project).diagrams, touched);
       if (!found) continue;
       const section = `**${escapeHeading(found.title)}**\n\n${found.block}\n`;
       if (Buffer.byteLength(intro + views + section, 'utf8') > maxBytes) continue;
@@ -1559,9 +1562,10 @@ export function prDiffCommand(options: PrDiffOptions) {
     ? `https://github.com/${githubRepo}/actions/runs/${validRunId}#artifacts`
     : undefined;
 
-  const blocks = scratch(temp => {
+  const { blocks, hidden } = scratch(temp => {
     assertCompiler(root);
     const collected: ChangedViewBlock[] = [];
+    const groups: HiddenChanges[] = [];
     for (const [index, modelDir] of modelDirs.entries()) {
       if (!modelPatch(root, mergeBase, head, modelDir)) continue;
       const work = join(temp, String(index));
@@ -1570,19 +1574,35 @@ export function prDiffCommand(options: PrDiffOptions) {
       const headSnap = modelSnapshot(root, head, modelDir, join(work, 'head'));
       const before = collectStates(baseSnap, join(work, 'base-views'), options.project);
       const after = collectStates(headSnap, join(work, 'head-views'), options.project);
-      collected.push(...diffMaps(before.current, after.current, '', artifactUrl));
+      const where = modelDirs.length > 1 ? escapeHeading(modelDir) : '';
+      const current = compareStates(before.current, after.current, '', artifactUrl);
+      collected.push(...current.blocks);
+      groups.push({ label: where, items: current.hidden });
       const proposalNames = [...new Set([...before.proposals.keys(), ...after.proposals.keys()])].sort();
       for (const name of proposalNames) {
-        collected.push(...diffMaps(
+        const proposal = compareStates(
           before.proposals.get(name) ?? after.current,
           after.proposals.get(name) ?? after.current,
           `Proposal ${name}`,
           artifactUrl,
-        ));
+        );
+        collected.push(...proposal.blocks);
+        groups.push({
+          label: [where, `Proposal ${escapeHeading(name)}`].filter(Boolean).join(' · '),
+          // A change to the current model also changes every proposal that builds on it.
+          items: proposal.hidden.filter(item => !current.hidden.includes(item)),
+        });
       }
     }
-    return collected;
+    return { blocks: collected, hidden: groups };
   });
+
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_COMMENT_BYTES;
+  const contextBudget = maxBytes - CONTEXT_RESERVED_BYTES;
+  const runUrl = githubRepo && validRunId ? `https://github.com/${githubRepo}/actions/runs/${validRunId}` : undefined;
+  const modelChanges = hidden.reduce((sum, group) => sum + group.items.length, 0);
+  // Diagrams need most of the comment. Without diagrams the list can use all of it.
+  const modelSection = renderHiddenChanges(hidden, blocks.length ? Math.floor(maxBytes / 3) : contextBudget, runUrl);
 
   const rendered = renderPrComment(blocks, {
     githubRepo,
@@ -1591,6 +1611,7 @@ export function prDiffCommand(options: PrDiffOptions) {
     head,
     maxBytes: options.maxBytes,
     collapsible: options.collapsible,
+    modelSection,
   });
 
   writeFileSync(join(outDir, 'comment.md'), Buffer.from(rendered.comment, 'utf8'));
@@ -1602,13 +1623,18 @@ export function prDiffCommand(options: PrDiffOptions) {
     rmSync(diagramsPath);
   }
 
+  const modelChangesPath = join(outDir, 'model-changes.md');
+  if (modelChanges) writeFileSync(modelChangesPath, renderHiddenChanges(hidden), 'utf8');
+  else rmSync(modelChangesPath, { force: true });
+
   // A separate file: earlier publishers accept only diagram changes in comment.md.
   const contextPath = join(outDir, 'context.md');
   let context = '';
   if (!blocks.length) {
+    context = modelSection;
     try {
-      const budget = (options.maxBytes ?? DEFAULT_MAX_COMMENT_BYTES) - CONTEXT_RESERVED_BYTES;
-      context = renderChangeContext(root, mergeBase, head, modelDirs, budget, options.project);
+      const budget = contextBudget - Buffer.byteLength(modelSection, 'utf8');
+      context += renderChangeContext(root, mergeBase, head, modelDirs, budget, options.project);
     } catch (error) {
       // Context is optional, so a problem here must not fail the diagram review.
       console.error('Could not show where the change sits: ' + errorMessage(error));
@@ -1629,6 +1655,7 @@ export function prDiffCommand(options: PrDiffOptions) {
     inlineViews: rendered.inlineViews,
     omittedViews: rendered.omittedViews,
     counts: rendered.counts,
+    modelChanges,
   };
   writeFileSync(join(outDir, 'metadata.json'), JSON.stringify(metadata, null, 2) + '\n', 'utf8');
 
@@ -1640,6 +1667,7 @@ export function prDiffCommand(options: PrDiffOptions) {
     hasDiagrams: diagramNames.length > 0,
     diagramCount: diagramNames.length,
     hasContext: context !== '',
+    modelChanges,
     ...rendered,
     comment: undefined,
     full: undefined,

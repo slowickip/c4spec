@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "hidden-model-changes",
+  "intent": "Tell reviewers about model changes that no diagram shows, such as a new technology, a deployment change or a relationship that every view leaves out. The comment said that there were no visible diagram changes, which read as no architecture change. Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli",
+    "c4spec.prReview"
+  ],
+  "constraints": [
+    {
+      "id": "pr-diff-lists-hidden-model-changes",
+      "statement": "c4spec pr-diff MUST list every added, removed or modified element, deployment node and relationship whose change no rendered diagram shows, MUST list a change when it cannot tell whether a diagram shows it, MUST put the list in comment.md above the diagrams, or in context.md when no diagram changes, MUST write the complete list to model-changes.md, and MUST keep the comment within its byte limit.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/hidden-changes.test.js"
+      ]
+    },
+    {
+      "id": "pr-review-read-write-job-isolation",
+      "statement": "The reusable PR diagram review workflow MUST keep diagram rendering in a read-only prepare job (safe for fork PRs) and restrict comment publishing to a separate write-only publish job that checks out no PR code, runs only on same-repository PRs, verifies PR/run/base/head metadata, and, when no diagram changes, replaces the bot comment with a note that says whether the model changed. When comment_on_no_changes is false it MUST clear the comment instead, unless the model changed.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.prReview"
+      ],
+      "verificationRefs": [
+        "test/pr-diff.test.js",
+        "tests/test_native_diff_workflow.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/hidden-changes.ts",
+      "state": "declared",
+      "note": "Compares the models and drops the changes that a rendered diagram shows."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/hidden-changes.test.js",
+      "state": "declared",
+      "note": "Technology swap, deployment change, relationship outside every view, merged and collapsed arrows, and the byte budget."
+    },
+    {
+      "element": "c4spec.prReview",
+      "path": ".github/workflows/pr-diagram-review.yml",
+      "state": "declared",
+      "note": "The publish job picks the heading from the modelChanges count. The job summary carries the full list, also for forks."
+    },
+    {
+      "element": "c4spec.prReview",
+      "path": "tests/test_native_diff_workflow.py",
+      "state": "declared",
+      "note": "Runs the publish step with hidden model changes, with the no-change note on and off."
+    },
+    {
+      "element": "c4spec.prReview",
+      "path": "test/pr-diff.test.js",
+      "state": "declared",
+      "note": "Checks the read-only prepare and write-only publish split of the reusable workflow. Unchanged by this record."
+    }
+  ]
+}

@@ -24,7 +24,7 @@ on:
         required: false
         default: true
       comment_on_no_changes:
-        description: 'Post a short comment when no diagram changes (false removes the comment instead)'
+        description: 'Post a short comment when neither the diagrams nor the model changes (false removes the comment instead)'
         type: boolean
         required: false
         default: true
@@ -129,6 +129,11 @@ jobs:
           else
             echo 'No visible LikeC4 diagram changes.' >> "$GITHUB_STEP_SUMMARY"
           fi
+          # The full list, also for fork pull requests, which get no comment.
+          changes="$RUNNER_TEMP/c4spec-pr-model-diff/model-changes.md"
+          if [ -s "$changes" ]; then
+            { echo; head -c 900000 "$changes"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event.pull_request.head.repo.full_name == github.repository
         with:
@@ -178,15 +183,21 @@ jobs:
             '.repo == $repo and .pr == $pr and .runId == $run and
              .base == $base and .head == $head and .commentBytes == $bytes' \
             "$folder/metadata.json" >/dev/null
+          # CLI versions before this field never report hidden model changes.
+          model_changed="$(jq '(.modelChanges // 0) > 0' "$folder/metadata.json")"
           if [ "$bytes" -gt 0 ]; then
             test "$(sed -n '1p' "$note")" = "$marker"
             grep -qF "$PR_HEAD" "$note"
             grep -Fxq "[Download rendered diagrams](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID#artifacts)" "$note"
-          elif [ "$COMMENT_ON_NO_CHANGES" = true ]; then
+          elif [ "$COMMENT_ON_NO_CHANGES" = true ] || [ "$model_changed" = true ]; then
             # Written here, not in the prepare job, so that it works with every CLI version.
+            heading='No visible LikeC4 diagram changes'
+            if [ "$model_changed" = true ]; then
+              heading='The LikeC4 model changed, but no diagram shows it'
+            fi
             note="$RUNNER_TEMP/c4spec-no-changes.md"
-            printf '%s\n### No visible LikeC4 diagram changes\n\nCompared PR head `%s` with its merge base on `%s`. [Workflow run](%s)\n' \
-              "$marker" "$PR_HEAD" "$PR_BASE" \
+            printf '%s\n### %s\n\nCompared PR head `%s` with its merge base on `%s`. [Workflow run](%s)\n' \
+              "$marker" "$heading" "$PR_HEAD" "$PR_BASE" \
               "https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID" > "$note"
             context="$folder/context.md"
             if [ -s "$context" ] && [ "$(cat "$note" "$context" | wc -c)" -lt 60000 ]; then

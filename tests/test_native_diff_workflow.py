@@ -135,7 +135,8 @@ class PublishStepTests(unittest.TestCase):
     MARKER = "<!-- c4spec-native-likec4-diff-review -->"
     RUN = "https://github.com/owner/repo/actions/runs/100"
 
-    def publish(self, workflow, comment="", *, context="", existing="", enabled="true", live_head=HEAD):
+    def publish(self, workflow, comment="", *, context="", existing="", enabled="true", live_head=HEAD,
+                model_changes=None):
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
             folder = temp / "c4spec-pr-model-diff"
@@ -143,7 +144,9 @@ class PublishStepTests(unittest.TestCase):
             (folder / "comment.md").write_text(comment, encoding="utf-8")
             if context:
                 (folder / "context.md").write_text(context, encoding="utf-8")
+            extra = {} if model_changes is None else {"modelChanges": model_changes}
             (folder / "metadata.json").write_text(json.dumps({
+                **extra,
                 "repo": "owner/repo", "pr": 7, "runId": 100, "base": self.BASE,
                 "head": self.HEAD, "commentBytes": len(comment.encode("utf-8")),
             }), encoding="utf-8")
@@ -190,6 +193,18 @@ class PublishStepTests(unittest.TestCase):
             self.assertEqual(self.publish(workflow, enabled="false"), ([], ""))
             self.assertEqual(self.publish(workflow, enabled="false", existing="42"),
                              (["DELETE repos/owner/repo/issues/comments/42"], ""))
+
+    def test_hidden_model_changes_are_posted_even_when_no_change_notes_are_off(self):
+        context = "#### Model changes that no diagram shows\n\n- ~ DB: technology PostgreSQL → DynamoDB\n"
+        for workflow in self.each_workflow():
+            for enabled in ("true", "false"):
+                calls, body = self.publish(workflow, context=context, enabled=enabled, model_changes=1)
+                self.assertEqual(calls, ["POST repos/owner/repo/issues/7/comments"])
+                self.assertIn("### The LikeC4 model changed, but no diagram shows it\n", body)
+                self.assertNotIn("No visible LikeC4 diagram changes", body)
+                self.assertTrue(body.endswith(context))
+            self.assertEqual(self.publish(workflow, model_changes=0), self.publish(workflow))
+            self.assertEqual(self.publish(workflow, model_changes=0, enabled="false"), ([], ""))
 
     def test_diagram_comment_is_published_unchanged(self):
         comment = (f"{self.MARKER}\n### LikeC4 diagram changes\n\nPR head: `{self.HEAD}`\n\n"
