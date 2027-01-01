@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.0-alpha.10
+
+### Patch Changes
+
+- [#68](https://github.com/slowickip/c4spec/pull/68) [`547f22d`](https://github.com/slowickip/c4spec/commit/547f22db541eaf9c598fd2489bf71c054d7d6e0f) Thanks [@slowickip](https://github.com/slowickip)! - `c4spec diff` and the skill's `diff.py` report added, removed and changed deployment nodes and instances as `deploymentElements`. They used to report no model change when only a deployment node changed. Fingerprints from earlier versions no longer match, because they now cover these nodes.
+
+- [#67](https://github.com/slowickip/c4spec/pull/67) [`c415700`](https://github.com/slowickip/c4spec/commit/c415700e5377ec3adf62dd6e486a5324103e0862) Thanks [@slowickip](https://github.com/slowickip)! - Show model changes that no diagram shows in the pull request comment:
+  
+  - `c4spec pr-diff` lists changed technologies, descriptions, deployment nodes and relationships that the diagrams leave out. It writes the full list to `model-changes.md` and the count to `modelChanges` in `metadata.json`.
+  - The reusable `pr-diagram-review.yml` workflow titles the comment "The LikeC4 model changed, but no diagram shows it" in that case. It posts this comment even when `comment_on_no_changes` is `false`.
+
+- [#64](https://github.com/slowickip/c4spec/pull/64) [`753cd1a`](https://github.com/slowickip/c4spec/commit/753cd1ad88e3e4480938f8a421730c7e98bbe951) Thanks [@slowickip](https://github.com/slowickip)! - Keep one diagram diff renderer, `c4spec pr-diff`:
+  
+  - The package no longer ships `scripts/pr_model_diff.py`, its overlay module, or the workflow that ran them. Use the reusable `pr-diagram-review.yml` workflow or `c4spec pr-diff`.
+  - The shared skill no longer ships `render_review.py`. It rejected every report from the current `diff.py`. Use `c4spec review` for a review packet.
+
+- [#61](https://github.com/slowickip/c4spec/pull/61) [`021b86f`](https://github.com/slowickip/c4spec/commit/021b86ff4483e41cee454fc9958a9612cfb2928b) Thanks [@slowickip](https://github.com/slowickip)! - Fix upgrades and flag checks:
+  
+  - `c4spec update` now updates the installed skills to the running CLI's bundle. `--dry-run` still previews. It stops without changing anything if a skill may contain local edits; `--force` replaces those too.
+  - `c4spec doctor` recommends `c4spec update --force` for version 1 lock files. The `c4spec init` command it recommended before left the installed skills unchanged.
+  - `c4spec pr-diff` rejects invalid `--max-bytes`, `--pr`, `--run-id` and `--github-repo` values. An invalid `--max-bytes` used to drop every inline diagram. It also fails if none of the `--model-dirs` contains a model, instead of reporting no changes.
+
 ## 0.1.0-alpha.9
 
 ### Patch Changes
