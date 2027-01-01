@@ -4,7 +4,7 @@ import { assertCompiler, exportModel, likec4, listDiffs, validModel } from './li
 import type { ComputedModel } from './model.js';
 import { InputError, errorMessage, isObject } from './process.js';
 import {
-  commit, committedModelDirectory, git, hasModel, modelPatch, modelSnapshot,
+  commit, committedModelDirectory, git, hasCommittedModel, hasModel, modelPatch, modelSnapshot,
   relativeModel, resolveWorkspace, scratch,
 } from './workspace.js';
 
@@ -1542,6 +1542,12 @@ export function prDiffCommand(options: PrDiffOptions) {
   const modelDirs = rawDirs
     ? rawDirs.map(dir => relativeModel(root, committedModelDirectory(root, mergeBase, head, dir)))
     : [relativeModel(root, committedModelDirectory(root, mergeBase, head, undefined))];
+  // A mistyped path must not read as "no diagram changes". One absent path of several can be a branch that predates it.
+  const absent = modelDirs.filter(dir => !hasCommittedModel(root, [mergeBase, head], dir));
+  if (absent.length === modelDirs.length) {
+    throw new InputError('Neither commit contains a LikeC4 model in ' + absent.join(', '));
+  }
+  if (absent.length) console.error('Neither commit contains a LikeC4 model in ' + absent.join(', ') + '; skipped');
 
   const outDir = resolve(options.out);
   mkdirSync(outDir, { recursive: true });

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -164,7 +165,6 @@ test('upgrade preview reports file changes and flags edits without touching proj
   assert.deepEqual(doctor.skills.entries, [
     { name: 'c4spec', path: '.agents/skills/c4spec', revision, state: 'tracked' },
   ]);
-  assert.match(cli(root, ['update'], 2).error, /--dry-run/);
   const preview = cli(root, ['update', '--dry-run']);
   assert.equal(preview.skills[0].state, 'tracked');
   assert.ok(preview.skills[0].changes.some(change => change.action === 'add'));
@@ -181,6 +181,87 @@ test('upgrade preview reports file changes and flags edits without touching proj
   assert.equal(readFileSync(join(folder, 'docs', 'b.md'), 'utf8'), 'b\n');
   assert.equal(readFileSync(lock, 'utf8'), manifest);
   assert.equal(existsSync(join(folder, 'references')), false);
+});
+
+test('update replaces untouched skills and needs --force for possible local edits', t => {
+  const root = setup(t);
+  cli(root, ['init', '--agent', 'codex', 'claude-code']);
+  const folder = join(root, '.agents', 'skills', 'c4spec');
+  const skill = join(folder, 'SKILL.md');
+  const extra = join(folder, 'old.md');
+  const lock = join(root, 'skills-lock.json');
+  const bundled = readFileSync(skill, 'utf8');
+  assert.deepEqual(cli(root, ['update']).updated, []);
+  assert.match(cli(root, ['update', '--dry-run', '--force'], 2).error, /cannot be used with/);
+
+  // An older release: different files whose hash matches the lock.
+  rmSync(folder, { recursive: true });
+  mkdirSync(folder);
+  writeFileSync(skill, 'old skill\n');
+  writeFileSync(extra, 'removed upstream\n');
+  const manifest = JSON.parse(readFileSync(lock, 'utf8'));
+  const hash = createHash('sha256');
+  for (const [name, text] of [['SKILL.md', 'old skill\n'], ['old.md', 'removed upstream\n']]) {
+    hash.update(`${name}\0${text.length}\0${text}`);
+  }
+  manifest.skills.c4spec.computedHash = hash.digest('hex');
+  const oldLock = JSON.stringify(manifest);
+  writeFileSync(lock, oldLock);
+  assert.equal(cli(root, ['update', '--dry-run']).skills[0].state, 'tracked');
+  const updated = cli(root, ['update']);
+  assert.equal(updated.dryRun, false);
+  assert.deepEqual(updated.updated, ['c4spec']);
+  assert.ok(updated.skills[0].changes.some(change => change.action === 'remove' && change.path.endsWith('old.md')));
+  assert.equal(readFileSync(skill, 'utf8'), bundled);
+  assert.equal(existsSync(extra), false);
+  assert.equal(readFileSync(join(root, '.claude', 'skills', 'c4spec', 'SKILL.md'), 'utf8'), bundled);
+  assert.equal(cli(root, ['update', '--dry-run']).valid, true);
+
+  // One edited skill stops the whole update, including the untouched missing one.
+  rmSync(join(root, '.agents', 'skills', 'c4spec-maintain'), { recursive: true });
+  rmSync(join(root, '.claude', 'skills', 'c4spec-maintain'));
+  writeFileSync(skill, bundled + 'local edit\n');
+  const before = readFileSync(lock, 'utf8');
+  assert.match(cli(root, ['update'], 2).error, /c4spec \(modified\).*--force/);
+  assert.equal(readFileSync(skill, 'utf8'), bundled + 'local edit\n');
+  assert.equal(readFileSync(lock, 'utf8'), before);
+  assert.deepEqual(cli(root, ['update', '--force']).updated.sort(), ['c4spec', 'c4spec-maintain']);
+  assert.equal(readFileSync(skill, 'utf8'), bundled);
+  for (const dir of ['.agents', '.claude']) {
+    assert.ok(existsSync(join(root, dir, 'skills', 'c4spec-maintain', 'SKILL.md')));
+  }
+});
+
+test('update migrates legacy locks for Claude-only installs and refuses unsafe layouts', t => {
+  const root = setup(t);
+  assert.match(cli(root, ['update'], 2).error, /c4spec init --agent/);
+  const folder = join(root, '.claude', 'skills', 'c4spec');
+  const lock = join(root, 'skills-lock.json');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'SKILL.md'), 'old skill\n');
+  const legacy = JSON.stringify({ version: 1, skills: {
+    c4spec: { source: 'slowickip/c4spec', sourceType: 'github', computedHash: 'b'.repeat(64) },
+    other: { source: 'example/other', sourceType: 'github', computedHash: 'a'.repeat(64) },
+  } });
+  writeFileSync(lock, legacy);
+  assert.match(cli(root, ['update'], 2).error, /c4spec \(unverified\)/);
+  assert.equal(readFileSync(lock, 'utf8'), legacy);
+  assert.deepEqual(cli(root, ['update', '--force']).updated, ['c4spec']);
+  assert.equal(existsSync(join(root, '.agents', 'skills')), false);
+  const migrated = cli(root, ['doctor'], 1).skills; // No model in this project
+  assert.equal(migrated.lockStatus, 'v2');
+  assert.equal(migrated.lockIssue, undefined);
+  assert.deepEqual(migrated.entries.map(entry => entry.state), ['tracked']);
+  assert.ok(Object.hasOwn(JSON.parse(readFileSync(lock, 'utf8')).skills, 'other'));
+
+  const current = readFileSync(lock, 'utf8');
+  writeFileSync(lock, '{not valid json');
+  assert.match(cli(root, ['update', '--force'], 2).error, /Repair or remove skills-lock.json/);
+  assert.equal(readFileSync(lock, 'utf8'), '{not valid json');
+  writeFileSync(lock, current);
+  renameSync(folder, join(root, 'elsewhere'));
+  symlinkSync(join(root, 'elsewhere'), folder);
+  assert.match(cli(root, ['update', '--force'], 2).error, /Resolve these skill paths/);
 });
 
 test('validate reads existing records and distinguishes planned work from completion', () => {
@@ -430,6 +511,7 @@ test('doctor and update distinguish missing, v1 legacy, v2, and malformed skills
   assert.match(v1C4Doc.skills.lockIssue, /version 1/i);
   assert.equal(v1C4Doc.skills.entries[0].state, 'unverified');
   assert.match(v1C4Doc.skills.entries[0].detail, /version 2/i);
+  assert.match(v1C4Doc.skills.lockIssue, /c4spec update --force/);
   const v1C4Preview = cli(root, ['update', '--dry-run'], 1);
   assert.equal(v1C4Preview.lockStatus, 'legacy-v1');
   assert.equal(v1C4Preview.skills[0].state, 'unverified');

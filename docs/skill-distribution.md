@@ -49,12 +49,33 @@ Select your agent with `-a` (for example `codex`, `opencode`, or `claude-code`).
 These are the two skills in the CLI's basic profile. The offline script installs
 the full bundle.
 
-## Preview a skill upgrade
+## Upgrade installed skills
 
 Run a C4Spec CLI built from the reviewed revision you want to adopt. In the
 consumer checkout, use `c4spec doctor` to see the installed skill commits, CLI
-version and validated LikeC4 version. Then run `c4spec update --dry-run` or
-add `--json` for the per-file plan.
+version and validated LikeC4 version. Preview the changes, then apply them:
+
+```bash
+c4spec update --dry-run   # list file changes; add --json for a machine-readable plan
+c4spec update             # replace the installed skills with the CLI's bundle
+```
+
+`update` changes the C4Spec skills the project already has, for the agents that
+already use them. It restores a skill that is in the lock but missing on disk.
+To add skills or agents, use `c4spec init`.
+
+An update removes any other files in a skill's folder. `update` therefore checks
+every skill first and, if one that it would overwrite is `modified` or
+`unverified`, exits 2 and changes nothing. Save the edits you want to keep, then
+run `c4spec update --force`. A linked skill path or an unreadable
+`skills-lock.json` always needs a manual fix first.
+
+If a project has a version 1 `skills-lock.json`, local edits can't be detected,
+so its skills need `--force` unless their files already match the bundle. The
+installer then rewrites the lock as version 2. It clears the recorded hashes of
+other skills in that lock, because version 1 hashes can't be converted. Like
+`c4spec init`, an update records the CLI's own package folder as the skill
+source in the lock.
 
 The preview compares the installed Codex, OpenCode and Claude Code skill files
 with the running CLI's bundle. It verifies version 2 `skills-lock.json` hashes
@@ -64,7 +85,7 @@ without failing `doctor`, while C4Spec entries in a v1 lock are reported as
 `unverified` with upgrade instructions rather than equating v1 and v2 hashes.
 The file list shows differences against the target bundle, which may also
 include upstream changes. Review any entries reported as modified, unverified,
-missing or blocked before upgrading. The command exits 1 if it cannot verify
+missing or blocked before upgrading. The preview exits 1 if it cannot verify
 the installation or finds drift. It uses local files and leaves the checkout
 and lock file intact.
 

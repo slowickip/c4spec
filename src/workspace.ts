@@ -146,6 +146,12 @@ export function modelPatch(root: string, base: string, head: string, path: strin
     ':(icase,glob)**/*.c4', ':(icase,glob)**/*.likec4', ':(glob)**/*likec4.config.*', ':(glob)**/.likec4rc*']);
 }
 
+/** Whether a LikeC4 source exists under the path in any of the commits. */
+export function hasCommittedModel(root: string, commits: string[], path: string) {
+  return commits.some(id => git(root, ['--literal-pathspecs', 'ls-tree', '--full-tree', '--name-only', '-r', '-z', id, '--', path])
+    .split('\0').some(isModel));
+}
+
 export function modelSnapshot(root: string, id: string, modelPath: string, dest: string) {
   mkdirSync(dest);
   const entries = gitBytes(root, ['--literal-pathspecs', 'ls-tree', '-r', '-z', '--full-tree', id, '--', modelPath])

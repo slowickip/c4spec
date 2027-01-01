@@ -33,9 +33,9 @@ For the basic profile (`c4spec` + `c4spec-maintain`), always run the
 repository's pinned C4Spec CLI first (from CI, `package.json`/lockfile, or a
 tool manifest) and report the observed C4Spec and LikeC4 versions
 (`c4spec version`) rather than silently falling back to a different global
-binary. When no pin exists yet, pick an explicit version—noting that npm
-`latest` points to the bootstrap release while `alpha` tracks current
-prereleases—and pin that exact version in CI:
+binary. When no pin exists yet, pick an explicit version—noting that `alpha`
+tracks current prereleases and npm `latest` can be older—and pin that exact
+version in CI:
 
 ```bash
 # Preferred: run the repository's pinned version

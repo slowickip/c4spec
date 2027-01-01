@@ -44,8 +44,8 @@ Use the same explicit compiler for validation, review, export and apply. For
 projects using the C4Spec CLI, run the repository's pinned command first (from
 CI, `package.json`/lockfile, or tool manifest) and report the observed C4Spec
 and LikeC4 versions (`c4spec version`). When no pin exists yet, pick an explicit
-version—noting that npm `latest` points to the bootstrap release while `alpha`
-tracks current prereleases (`npx --yes @slowickip/c4spec@<version> validate`)—and
+version—noting that `alpha` tracks current prereleases and npm `latest` can be
+older (`npx --yes @slowickip/c4spec@<version> validate`)—and
 never silently change an existing consumer pin:
 
 ```sh

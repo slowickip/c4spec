@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { compilerVersion, errorMessage, InputError, isObject, packageRoot, pkg, readJson } from './process.js';
+import { compilerVersion, errorMessage, InputError, isObject, packageRoot, pkg, readJson, runPackage } from './process.js';
 import { resolveWorkspace } from './workspace.js';
 
 const basicSkills = ['c4spec', 'c4spec-maintain'];
@@ -12,6 +12,8 @@ export const skillProfiles = {
 };
 export type SkillProfile = keyof typeof skillProfiles;
 export const skillPaths = ['.agents/skills', '.claude/skills'];
+// One skills CLI agent per folder. Codex and OpenCode share .agents/skills.
+const folderAgents: Record<string, string> = { [skillPaths[0]]: 'codex', [skillPaths[1]]: 'claude-code' };
 
 const commitSha = /^[0-9a-f]{40}$/i;
 const folderHash = /^[0-9a-f]{64}$/i;
@@ -100,9 +102,21 @@ function readLock(root: string): LockState {
   };
 }
 
+const reinstallAdvice = 'Compare the files with `c4spec update --dry-run`, save any local edits you want to keep, ' +
+  'then run `c4spec update --force` to reinstall the C4Spec skills and record version 2 hashes.';
 const legacyV1UpgradeDetail =
-  'Legacy version 1 skills-lock.json uses a different hash format and cannot verify v2 content hashes. ' +
-  'Review local edits and reinstall C4Spec skills with `c4spec init --agent <agent>` (or `skills add`) to upgrade the lock to version 2.';
+  'Legacy version 1 skills-lock.json uses a different hash format, so local edits cannot be detected. ' + reinstallAdvice;
+const noHashDetail = 'No version 2 hash is recorded, so local edits cannot be detected. ' + reinstallAdvice;
+
+/** Folders that hold C4Spec skills, so that a missing skill is restored for the agents the project uses. */
+function foldersInUse(root: string) {
+  const used = skillPaths.filter(dir => {
+    const folder = join(root, dir);
+    return existsSync(folder) && realpathSync(folder) === folder &&
+      skillProfiles.extended.some(name => existsSync(join(folder, name)));
+  });
+  return used.length ? used : [skillPaths[0]];
+}
 
 function inventory(root: string) {
   const lockState = readLock(root);
@@ -134,8 +148,8 @@ function inventory(root: string) {
         const files = readSkillFiles(resolved);
         const state: SkillState = !files.has('SKILL.md') ? 'missing'
           : !digest ? 'unverified' : hashSkillFiles(files) === digest ? 'tracked' : 'modified';
-        const detail = state === 'unverified' && lockState.status === 'legacy-v1' && entry
-          ? legacyV1UpgradeDetail : undefined;
+        const detail = state !== 'unverified' || lockState.status === 'invalid' ? undefined
+          : lockState.status === 'legacy-v1' && entry ? legacyV1UpgradeDetail : noHashDetail;
         installations.push({ info: detail ? { ...identity, state, detail } : { ...identity, state }, files });
       } catch (error) {
         found = true;
@@ -143,7 +157,9 @@ function inventory(root: string) {
       }
     }
     if (!found && entry) {
-      installations.push({ info: { name, path: posix.join(skillPaths[0], name), revision, state: 'missing' } });
+      for (const dir of foldersInUse(root)) {
+        installations.push({ info: { name, path: posix.join(dir, name), revision, state: 'missing' }, files: new Map() });
+      }
     }
   }
   const hasLegacyC4SpecLock = lockState.status === 'legacy-v1' &&
@@ -199,5 +215,54 @@ export function previewSkillUpdate(repo?: string) {
     lockIssue,
     ...(lockDetail !== undefined ? { lockDetail } : {}),
     skills,
+  };
+}
+
+/** Replace installed C4Spec skills with the running CLI's bundle. Checks every skill before it writes anything. */
+export function updateSkills(repo?: string, force = false) {
+  const plan = previewSkillUpdate(repo);
+  if (plan.lockStatus === 'invalid') {
+    throw new InputError('Repair or remove skills-lock.json before updating: ' + plan.lockIssue);
+  }
+  if (!plan.skills.length) {
+    throw new InputError('No C4Spec project skills found. Install them with `c4spec init --agent <agent>`.');
+  }
+  const blocked = plan.skills.filter(skill => skill.state === 'blocked');
+  if (blocked.length) {
+    throw new InputError('Resolve these skill paths before updating: ' +
+      blocked.map(skill => `${skill.path} (${skill.detail})`).join(', '));
+  }
+  // Only files that an update overwrites or removes can hold local edits.
+  const atRisk = plan.skills.filter(skill => skill.state !== 'tracked' &&
+    skill.changes.some(change => change.action !== 'add'));
+  if (atRisk.length && !force) {
+    throw new InputError('These skills may contain local edits: ' +
+      atRisk.map(skill => `${skill.path} (${skill.state})`).join(', ') +
+      '. Nothing was changed. Compare the files with `c4spec update --dry-run`, save any edits you want to keep, ' +
+      'then run `c4spec update --force` to replace them.');
+  }
+
+  const outdated = new Set(plan.skills
+    .filter(skill => skill.state !== 'tracked' || skill.changes.length).map(skill => skill.name));
+  const groups = new Map<string, string[]>();
+  for (const name of outdated) {
+    const agents = plan.skills.filter(skill => skill.name === name)
+      .map(skill => folderAgents[posix.dirname(skill.path)]).join(' ');
+    groups.set(agents, [...groups.get(agents) ?? [], name]);
+  }
+  for (const [agents, names] of groups) {
+    runPackage('skills', ['add', packageRoot, '--skill', ...names,
+      ...agents.split(' ').flatMap(agent => ['-a', agent]), '-y'], plan.root);
+  }
+
+  const result = previewSkillUpdate(repo);
+  const failed = result.skills.filter(skill => skill.state !== 'tracked' || skill.changes.length);
+  if (!result.valid || failed.length) {
+    throw new InputError('The skills installer did not produce the bundled C4Spec skills: ' +
+      (failed.map(skill => skill.path).join(', ') || result.lockIssue));
+  }
+  return {
+    ...result, dryRun: false, updated: [...outdated],
+    skills: plan.skills.map(({ name, path, changes }) => ({ name, path, state: 'tracked' as const, changes })),
   };
 }

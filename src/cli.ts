@@ -21,10 +21,25 @@ function parsePositiveInt(flag: string) {
   };
 }
 
+function parseGitHubRepo(value: string) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(value)) throw new InputError('--github-repo must be in the form owner/repo');
+  return value;
+}
+
 function output<T extends object>(result: T, json: boolean, human: (result: T) => void) {
   if (json) console.log(JSON.stringify(result, null, 2));
   else human(result);
   if ('valid' in result && result.valid === false) process.exitCode = 1;
+}
+
+/** Describe each skill's state, printing advice shared by several skills only once. */
+function skillNotes(shown?: string) {
+  const seen = new Set([shown]);
+  return ({ state, detail }: { state: string; detail?: string }) => {
+    if (detail === undefined || seen.has(detail)) return state;
+    seen.add(detail);
+    return state + ': ' + detail;
+  };
 }
 
 function showValidation(report: Awaited<ReturnType<typeof validate>>) {
@@ -121,23 +136,40 @@ export async function runCli(argv: string[] = process.argv) {
         console.log('C4Spec skills — ' + ([...revisions].join(', ') || 'no project skills found'));
         if (lockIssue) console.log('Review skills lock — ' + lockIssue);
         else if (lockDetail) console.log('Skills lock — ' + lockDetail);
+        const describe = skillNotes(lockIssue);
         for (const skill of entries.filter(entry => entry.state !== 'tracked')) {
-          console.log('Review ' + skill.path + ' — ' + (skill.detail ?? skill.state));
+          console.log('Review ' + skill.path + ' — ' + describe(skill));
         }
       });
     });
   program.command('update')
-    .description('Preview updating installed project skills to the running CLI bundle')
-    .requiredOption('--dry-run', 'preview file changes and report installation drift')
+    .description('Update installed project skills to the running CLI bundle')
+    .option('--dry-run', 'preview file changes and report installation drift without writing')
+    .addOption(new Option('--force', 'also replace skills that have, or may have, local edits').conflicts('dryRun'))
     .action(async (_: unknown, command: Command) => {
-      const { previewSkillUpdate } = await import('./skills.js');
-      output(previewSkillUpdate(command.optsWithGlobals<ModelOptions>().repo), json, result => {
+      const { previewSkillUpdate, updateSkills } = await import('./skills.js');
+      const args = command.optsWithGlobals<ModelOptions & { dryRun?: boolean; force?: boolean }>();
+      if (!args.dryRun) {
+        output(updateSkills(args.repo, args.force), json, result => {
+          if (!result.updated.length) {
+            console.log('C4Spec ' + result.target.c4spec + ' skills are already up to date');
+            return;
+          }
+          console.log('Updated to C4Spec ' + result.target.c4spec + ' skills: ' + result.updated.join(', '));
+          for (const skill of result.skills) {
+            for (const change of skill.changes) console.log('  ' + change.action + ' ' + change.path);
+          }
+        });
+        return;
+      }
+      output(previewSkillUpdate(args.repo), json, result => {
         console.log('Preview C4Spec ' + result.target.c4spec + ' skills / LikeC4 ' + result.target.likec4);
         if (result.lockIssue) console.log('Review skills lock — ' + result.lockIssue);
         else if (result.lockDetail) console.log('Skills lock — ' + result.lockDetail);
         if (!result.skills.length) console.log('No C4Spec project skills found');
+        const describe = skillNotes(result.lockIssue);
         for (const skill of result.skills) {
-          console.log(skill.path + ' — ' + (skill.detail ?? skill.state));
+          console.log(skill.path + ' — ' + describe(skill));
           for (const change of skill.changes) console.log('  ' + change.action + ' ' + change.path);
         }
       });
@@ -194,10 +226,10 @@ export async function runCli(argv: string[] = process.argv) {
     .option('--head <ref>', 'Git head ref or commit SHA', 'HEAD')
     .requiredOption('--out <dir>', 'output directory for comment.md, context.md, metadata.json, and diagram inputs')
     .option('--model-dirs <paths...>', 'one or more repository-relative model directories')
-    .option('--github-repo <owner/repo>', 'GitHub repository slug for artifact links and metadata')
-    .option('--pr <number>', 'pull request number for publish metadata', value => Number(value))
-    .option('--run-id <number>', 'GitHub Actions run ID for artifact links and metadata', value => Number(value))
-    .option('--max-bytes <bytes>', 'maximum UTF-8 byte length for comment.md', value => Number(value))
+    .option('--github-repo <owner/repo>', 'GitHub repository slug for artifact links and metadata', parseGitHubRepo)
+    .option('--pr <number>', 'pull request number for publish metadata', parsePositiveInt('--pr'))
+    .option('--run-id <number>', 'GitHub Actions run ID for artifact links and metadata', parsePositiveInt('--run-id'))
+    .option('--max-bytes <bytes>', 'maximum UTF-8 byte length for comment.md', parsePositiveInt('--max-bytes'))
     .option('--collapsible', 'wrap inline diagrams in collapsible details blocks')
     .action(async (_: unknown, command: Command) => {
       const { prDiffCommand } = await import('./pr-diff.js');

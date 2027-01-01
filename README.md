@@ -27,8 +27,9 @@ version or channel:
 
 - `alpha` tracks the current alpha prereleases published by Changesets
   (recommended for new features and fixes while C4Spec is in alpha).
-- `latest` currently points to the initial bootstrap alpha release until a
-  stable `1.0` release is published.
+- `latest` is what npm installs when you name no version. Prereleases don't
+  move it automatically, so it can be older than `alpha`. Compare the two with
+  `npm view @slowickip/c4spec dist-tags`.
 
 ```bash
 # Install the current alpha preview globally (or pin an exact version, e.g. @slowickip/c4spec@0.1.0-alpha.7):
@@ -61,11 +62,15 @@ the workflow skills and keep existing skill files. Add `--dry-run` to see the
 selected profile and skills to install. Use `--model-dir` for a custom model
 location. The CLI runs without Python.
 
+To upgrade, install the newer CLI, then run `c4spec update` in each project to
+update its skills. It stops before replacing skills that may contain local
+edits. See [Upgrade installed skills](docs/skill-distribution.md#upgrade-installed-skills).
+
 | Command | Purpose |
 | --- | --- |
 | `c4spec init [directory]` | Create a starter model if needed and install a skill profile with `--agent` |
 | `c4spec doctor` | Check tool versions, installed skill revisions and model discovery |
-| `c4spec update --dry-run` | Preview skill file changes against the running CLI's bundle |
+| `c4spec update` | Update installed skills to the running CLI's bundle (`--dry-run` previews the changes) |
 | `c4spec validate` | Compile and lint the model and any supplied C4Spec records |
 | `c4spec diff --base origin/main` | Show Git-scoped source and computed delta |
 | `c4spec pr-diff --base origin/main --out /tmp/pr-diff` | Generate visual Mermaid PR diff comment, summary, and PNG render inputs |

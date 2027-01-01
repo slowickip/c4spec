@@ -48,8 +48,8 @@ the actual observed C4Spec and LikeC4 versions (`c4spec version`). Do not
 silently substitute a different global binary or change a consumer pin.
 
 When a repository has no C4Spec pin yet, note the npm dist-tag channels before
-choosing an explicit version: `latest` points to the bootstrap release while
-`alpha` tracks current prereleases (for example,
+choosing an explicit version: `alpha` tracks current prereleases and `latest`
+can be older; `npm view @slowickip/c4spec dist-tags` shows both (for example,
 `npx --yes @slowickip/c4spec@<version> validate`). Record the chosen version so
 results are reproducible.
 

@@ -74,8 +74,8 @@ proposals, requirements and implementation.
   report the actual observed C4Spec and LikeC4 versions (`c4spec version`). Do
   not silently substitute a different global binary or edit the consumer's pin.
   If the repository has no C4Spec pin yet, pick an explicit version—noting that
-  npm `latest` points to the bootstrap release while `alpha` tracks current
-  prereleases (`npx --yes @slowickip/c4spec@<version> validate --model-dir <path>`)—and
+  `alpha` tracks current prereleases and npm `latest` can be older
+  (`npx --yes @slowickip/c4spec@<version> validate --model-dir <path>`)—and
   record the exact version you ran. In a skills-only setup without the CLI, run
   the project's pinned `likec4 validate <path>` (compile-only). Pass
   `--project <project-id>` when selecting among multiple LikeC4 projects (use
