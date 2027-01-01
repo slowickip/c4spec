@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "diff-deployment-elements",
+  "intent": "Report deployment node and instance changes in c4spec diff and diff.py. Both compared deployment relationships only, so a changed deployment node read as no model change. Zero C4 delta in architecture/c4spec.c4.",
+  "scope": [
+    "c4spec.cli"
+  ],
+  "constraints": [
+    {
+      "id": "diff-compares-deployment-elements",
+      "statement": "c4spec diff and diff.py MUST report added, removed and modified deployment nodes and instances, including their technology and the element they run, and MUST count them as a model change.",
+      "durability": "persistent",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js",
+        "tests/test_diff.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "element": "c4spec.cli",
+      "path": "src/model.ts",
+      "state": "declared",
+      "note": "compareModels includes deploymentElements."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": ".agents/skills/c4spec/scripts/diff.py",
+      "state": "declared",
+      "note": "The same comparison in the skill's script."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "test/cli.test.js",
+      "state": "declared",
+      "note": "A node technology change is the only difference between two commits."
+    },
+    {
+      "element": "c4spec.cli",
+      "path": "tests/test_diff.py",
+      "state": "declared",
+      "note": "Added instance, changed node, removal and fingerprint."
+    }
+  ]
+}

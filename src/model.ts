@@ -259,6 +259,8 @@ function snapshot(model: ComputedModel) {
       id, viewSemantics(item, model.relations, deploymentRelations),
     ])),
     relations: Object.values(model.relations).map(item => canonical(pick(item, relations))).sort(),
+    deploymentElements: Object.fromEntries(Object.entries(model.deployments?.elements ?? {})
+      .map(([id, item]) => [id, pick(item, deploymentElements)])),
     deploymentRelations: Object.values(deploymentRelations).map(item => canonical(pick(item, relations))).sort(),
   };
 }
@@ -269,17 +271,12 @@ export function compareModels(base: ComputedModel, head: ComputedModel) {
   const after = snapshot(head);
   const result = {
     projectId: head.projectId,
-    elements: namedChanges(before.elements, after.elements),
-    relationships: relationshipChanges(base.relations, head.relations),
-    deploymentRelationships: relationshipChanges(
-      base.deployments?.relations ?? {},
-      head.deployments?.relations ?? {},
-    ),
+    ...modelChanges(base, head),
     views: namedChanges(before.views, after.views),
     fingerprint: 'sha256:' + sha256(canonical({ before, after })),
   };
   const kinds = ['added', 'removed', 'modified'] as const;
-  const changed = (['elements', 'relationships', 'deploymentRelationships', 'views'] as const).some(section =>
+  const changed = (['elements', 'relationships', 'deploymentElements', 'deploymentRelationships', 'views'] as const).some(section =>
     kinds.some(change => result[section][change].length));
   const indexChanged = kinds.some(change => result.views[change].includes('index'));
   const reviewHints = indexChanged

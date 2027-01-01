@@ -197,8 +197,8 @@ and the optional change-record hash. A source-only edit (comment or config
 tweak) changes it even when the graph delta is empty; layout-only changes do
 not. The pre-existing `fingerprint` stays model-only and unchanged. Neither is
 a signature: `humanApprovalVerified` is always false, approval remains a human
-decision, and coverage stops at the model directory — external imports,
-deployment blocks and unexported view selectors are not bound.
+decision, and coverage stops at the model directory — external imports
+and unexported view selectors are not bound.
 
 `alternatives` stays optional for routine behavior-only changes, but when
 present the change schema requires at least three routes, and `decision` must

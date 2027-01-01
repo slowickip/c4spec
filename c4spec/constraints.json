@@ -179,6 +179,17 @@
       "verificationRefs": [
         "test/hidden-changes.test.js"
       ]
+    },
+    {
+      "id": "diff-compares-deployment-elements",
+      "statement": "c4spec diff and diff.py MUST report added, removed and modified deployment nodes and instances, including their technology and the element they run, and MUST count them as a model change.",
+      "appliesTo": [
+        "c4spec.cli"
+      ],
+      "verificationRefs": [
+        "test/cli.test.js",
+        "tests/test_diff.py"
+      ]
     }
   ]
 }
